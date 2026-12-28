@@ -2,6 +2,8 @@
 
 从一次操作或一组输入出发，看懂自己的代码。找到决定结果的那几行，先猜改一个条件会发生什么，再用实际结果核对。
 
+**[下载 v0.3.0](https://github.com/aobo-han/Glassbox/releases/tag/v0.3.0)** · [VS Code 插件](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-Code.vsix) · [CLI 安装包](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/glassbox-research-0.3.0.tgz) · [合并体验包（含 C++ 示例）](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-0.3.0.zip)
+
 ## 日常读代码
 
 在 VS Code 里点一行，或在终端输入一个位置。两个入口用同一套本机分析解释 C/C++，不编译、不执行项目。先看改变结果的判断，再决定要不要追进另一个函数。
@@ -22,11 +24,11 @@ glassbox explain . calculate
 
 ## 明天要答辩，今晚从哪开始？
 
-打开 [答辩体验版 v0.2.0](https://github.com/aobo-han/Glassbox/releases/tag/v0.2.0)，挑你看 C / C++ 代码时用的那个窗口，**只装一份，不用终端**。该版本早于跟随光标和返回功能。
+挑你看 C / C++ 代码时用的那个窗口，**只装一份，不用终端**。VS Code 使用 v0.3.0，两个桌面助手和离线版仍从 [v0.2.0](https://github.com/aobo-han/Glassbox/releases/tag/v0.2.0) 下载。
 
 | 平时用什么 | 点这里下载 | 怎么开始 |
 | --- | --- | --- |
-| VS Code 桌面版 | [Glassbox-Code.vsix](https://github.com/aobo-han/Glassbox/releases/download/v0.2.0/Glassbox-Code.vsix) | 扩展 → ⋯ → 从 VSIX 安装。把光标放在函数里或选中几行，右键 **用 Glassbox 讲解**。 |
+| VS Code 桌面版 | [Glassbox-Code.vsix](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-Code.vsix) | 扩展 → ⋯ → 从 VSIX 安装。把光标放在函数里或选中几行，右键 **用 Glassbox 讲解**。 |
 | DeepSeek Harness | [dsh-plugin-glassbox-0.2.0.tgz](https://github.com/aobo-han/Glassbox/releases/download/v0.2.0/dsh-plugin-glassbox-0.2.0.tgz) | 插件 → 添加插件，粘贴包的完整路径或下载链接。启用后，在输入框旁点 **答辩**。 |
 | Codex 桌面应用 | [Glassbox-Codex.zip](https://github.com/aobo-han/Glassbox/releases/download/v0.2.0/Glassbox-Codex.zip) | 完整解压，双击 **安装 Codex 插件.html**。安装后在自己的项目中新建对话，输入 `@` 选 Glassbox。 |
 | 想先离线看一下 | [Glassbox-Defense.zip](https://github.com/aobo-han/Glassbox/releases/download/v0.2.0/Glassbox-Defense.zip) | 解压后双击 **Glassbox.html**，点击「打开项目文件夹」。[离线版说明](docs/Glassbox-Defense.md) |

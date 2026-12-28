@@ -1,10 +1,10 @@
 # 用自己的代码练答辩
 
-从 [v0.2.0 下载页](https://github.com/aobo-han/Glassbox/releases/tag/v0.2.0) 选平时用的窗口。**只装其中一份即可**，不用命令行，也不用往作业项目里复制文件。
+在 VS Code 看代码，下载 [v0.3.0](https://github.com/aobo-han/Glassbox/releases/tag/v0.3.0)。在 DeepSeek Harness 或 Codex 里练习，下载 [v0.2.0 桌面插件](https://github.com/aobo-han/Glassbox/releases/tag/v0.2.0)。**只装其中一份即可**，不用命令行，也不用往作业项目里复制文件。
 
 ## VS Code：选中几行就能练
 
-1. 在电脑上下载 [Glassbox-Code.vsix](https://github.com/aobo-han/Glassbox/releases/download/v0.2.0/Glassbox-Code.vsix)，不用解压。打开 VS Code 左侧「扩展」，点顶部 **⋯ → 从 VSIX 安装…**，选刚才的文件。英文界面是 [Install from VSIX…](https://code.visualstudio.com/docs/configure/extensions/extension-marketplace#_install-from-a-vsix)。
+1. 在电脑上下载 [Glassbox-Code.vsix](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-Code.vsix)，不用解压。打开 VS Code 左侧「扩展」，点顶部 **⋯ → 从 VSIX 安装…**，选刚才的文件。英文界面是 [Install from VSIX…](https://code.visualstudio.com/docs/configure/extensions/extension-marketplace#_install-from-a-vsix)。
 2. 用「文件 → 打开文件夹」打开自己的工程。打开 `.c` 或 `.cpp`，把光标放在函数里，右键 **用 Glassbox 讲解**。想看其中一个判断，就选中那几行再右键。也可以点编辑器右上角的书本图标。
 3. 在侧栏点步骤回到源码。点「查看」跳到其他文件里的候选定义；打开「谁可能用到它」找调用处。修改源码或移动光标后，点「读取光标位置」开始新一轮。
 4. 点 **模拟答辩**，先写下自己的回答，卡住再看提示。点 **一分钟复习**，按用途、例子、追问练一次口述。

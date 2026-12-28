@@ -1,0 +1,139 @@
+name: Glassbox CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Large host applications and database engines run separately from normal
+# PR checks. Use Run workflow on any branch to exercise them before merging.
+env:
+  FULL_CHECKS: ${{ github.event_name == 'workflow_dispatch' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || startsWith(github.ref, 'refs/tags/v') }}
+
+jobs:
+  packages:
+    name: Packages and exploration (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-2025]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.15.0'
+          package-manager-cache: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.11'
+      - run: npm ci --ignore-scripts
+      - run: npm ci --prefix integrations
+      - run: npm ci --prefix plugins/vscode --ignore-scripts
+      - run: g++ --version
+      - if: runner.os == 'Linux'
+        run: node node_modules/playwright-core/cli.js install --with-deps --only-shell chromium
+      - if: runner.os == 'Windows'
+        run: node node_modules/playwright-core/cli.js install --only-shell chromium
+      - run: npm run build:preview
+      - run: npm run build:desktop
+      - name: Reject stale generated skills and readers
+        run: git diff --exit-code
+      - run: npm run verify:cli
+      - run: npm run verify:desktop
+      - run: npm run verify:cross
+      - run: node checks/plugins/panel.mjs
+      - run: node checks/plugins/exploration.mjs
+      - run: npm test
+
+      - name: Install optional React fixture from its lockfile
+        if: runner.os == 'Windows'
+        run: npm ci --prefix integrations/react/runtime --legacy-peer-deps --ignore-scripts
+      - name: Prepare Vue and FastAPI fixtures
+        if: runner.os == 'Windows'
+        run: |
+          python -m pip install fastapi==0.138.0
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          npm install --prefix "$env:RUNNER_TEMP/vue" --no-save --ignore-scripts @vitejs/plugin-vue@5.2.4 vite@5.4.21 vue@3.5.48
+      - name: Core, browser, full-stack and plugin tests (no skips)
+        if: runner.os == 'Windows'
+        run: |
+          $env:GLASSBOX_PYTHON = (Get-Command python.exe).Source
+          $env:GLASSBOX_VUE_RUNTIME = Join-Path $env:RUNNER_TEMP 'vue'
+          node checks/ci/regression.mjs core
+
+      - name: Verify installed Codex and Harness skills in disposable profiles
+        if: runner.os == 'Windows' && env.FULL_CHECKS == 'true'
+        run: |
+          $hostsDir = Join-Path $env:RUNNER_TEMP 'hosts'
+          npm install --prefix $hostsDir --ignore-scripts --no-save @openai/codex@0.180.0 @deepseek-ai/cordis@4.3.0 @deepseek-ai/dsh-skill@0.4.0-rc.1
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:GLASSBOX_CODEX_BIN = (Get-Item "$hostsDir/node_modules/@openai/codex-win32-x64/vendor/*/bin/codex.exe").FullName
+          node checks/plugins/codex.mjs
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node checks/plugins/harness.mjs $hostsDir
+      - name: Install VSIX and exercise a real Extension Host
+        if: runner.os == 'Windows' && env.FULL_CHECKS == 'true'
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'code.zip'
+          $editor = Join-Path $env:RUNNER_TEMP 'vscode'
+          Invoke-WebRequest 'https://update.code.visualstudio.com/1.151.1/win32-x64-archive/stable' -OutFile $archive
+          if ((Get-FileHash $archive).Hash -ne '4e6ab3d7468ea9c0aeb743c81a38af44031605be9e410f62d6f830ed5e46d75a') {
+            throw 'Unexpected VS Code archive'
+          }
+          [IO.Compression.ZipFile]::ExtractToDirectory($archive, $editor)
+          $env:GLASSBOX_CODE_EXE = Join-Path $editor 'Code.exe'
+          node checks/plugins/vscode.mjs
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: glassbox-${{ matrix.os }}
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+          path: |
+            dist/Glassbox-Code.vsix
+            dist/glassbox-research-*.tgz
+            dist/Glassbox-*.zip
+            dist/dsh-plugin-glassbox-*.tgz
+            dist/Glassbox-*.sha256
+
+  sql:
+    name: Windows SQL, NestJS and Spring
+    if: github.event_name == 'workflow_dispatch' || github.ref == format('refs/heads/{0}', github.event.repository.default_branch) || startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24.15.0'
+          package-manager-cache: false
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci --ignore-scripts
+      - run: ./integrations/sql/install.ps1
+      - name: Prepare NestJS test project
+        run: npm install --prefix "$env:RUNNER_TEMP/nest" --ignore-scripts --no-save @nestjs/common@11.0.11 @nestjs/core@11.0.11 @nestjs/platform-express@11.0.11 reflect-metadata@0.2.2 rxjs@7.8.1 typeorm@0.3.31 mysql2@3.24.6 typescript@5.6.3
+      - name: Prepare Spring Boot classpath
+        run: mvn -B -ntp -f checks/ci/pom.xml dependency:copy-dependencies "-DincludeScope=runtime" "-DoutputDirectory=$env:RUNNER_TEMP/lib"
+      - name: PostgreSQL and MySQL integration tests (no skips)
+        run: |
+          $env:GLASSBOX_MYSQL_BIN = (Resolve-Path .workbench/engines/temp/mysqlmsn/binaries/8.4.6/mysql/bin).Path
+          $env:GLASSBOX_NEST_MODULES = Join-Path $env:RUNNER_TEMP 'nest/node_modules'
+          $env:GLASSBOX_SPRING_LIBS = Join-Path $env:RUNNER_TEMP 'lib'
+          $env:GLASSBOX_JAVA_HOME = $env:JAVA_HOME
+          node checks/ci/regression.mjs sql

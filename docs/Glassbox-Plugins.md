@@ -1,4 +1,4 @@
-# 用 VS Code 和命令行探索项目
+# 用 VS Code、命令行和桌面助手探索项目
 
 下文介绍 **0.4.0 本地预览版，尚未发布**。从功能名、按钮文字或函数入手，按位置核对源码；有适合运行的项目时，先预测，再查看实测结果。
 
@@ -170,30 +170,49 @@ GitHub 的 [v0.3.0 VSIX](https://github.com/aobo-han/Glassbox/releases/download/
 
 ## 在桌面助手里读代码
 
-以下说明对应 [v0.2.0 已发布的桌面插件](https://github.com/aobo-han/Glassbox/releases/tag/v0.2.0)。打开自己的项目后，可以直接问：“从这个功能的入口开始，沿着一次输入找到决定结果的判断。给出文件和行号，我想自己核对。”
+**以下是 0.4.0 本地预览包的用法。** 有包可直接安装；从仓库构建时先执行 `npm ci`、`npm ci --prefix integrations`，再执行 `npm run build:desktop`。使用仓库作为本地市场前同样要先构建，运行文件在构建时生成。GitHub 上的 [v0.2.0 桌面插件](https://github.com/aobo-han/Glassbox/releases/tag/v0.2.0) 仍是旧版，不带 0.4 探索引擎。
+
+两款助手都需要本地项目、Node.js 24+ 和会话调用本地工具的权限。安装包已含探索脚本和浏览器驱动，不需要在自己的项目安装 Glassbox。没有本地工具权限时，助手仍可按已有权限阅读源码，无法运行验证或存取探索记录。对话由宿主处理，提供给助手的源码、问题和返回内容受宿主的模型及权限设置约束。
 
 ### DeepSeek Harness
 
-在「插件 → 添加插件」粘贴 [Harness 插件](https://github.com/aobo-han/Glassbox/releases/download/v0.2.0/dsh-plugin-glassbox-0.2.0.tgz) 的下载链接或本地完整路径，点「安装 → 立即启用」。打开项目会话，预览本地 C/C++ 文件，在顶部点「讲解」。检查草稿后发送。要缩小范围，在草稿里补上行号，插件无法获取编辑器选区。[详细说明](../plugins/harness/README.md)
+在「插件 → 添加插件」粘贴 `dist/dsh-plugin-glassbox-0.4.0.tgz` 的完整路径，点「安装 → 立即启用」。打开项目对话，点「探索 → 从现象找代码」，也可以预览源码文件后选「讲解这个文件」。菜单只填入草稿，检查、补充后再发送。也可直接输入 `/glassbox` 加问题。[详细说明](../plugins/harness/README.md)
 
 ### Codex
 
-完整解压 [Codex 插件](https://github.com/aobo-han/Glassbox/releases/download/v0.2.0/Glassbox-Codex.zip)，保留解压目录。双击「安装 Codex 插件.html」，点「在 Codex 中查看插件」，在应用内安装。没有跳转时按安装页的本地市场说明操作，保留隐藏的 `.agents` 文件夹。
+完整解压 `dist/Glassbox-Codex.zip`，保留解压目录。双击「安装 Codex 插件.html」，点「在 Codex 中查看插件」，在应用内安装。没有跳转时按安装页的本地市场说明操作，保留隐藏的 `.agents` 文件夹。
 
 回到自己的项目，新建本地对话，输入 `@` 并搜索 **Glassbox**。要看指定文件，可以附上文件或说明相对路径与行号。
 
 [Codex 插件目录](https://developers.openai.com/plugins/build/plugins) · [本地插件链接](https://learn.chatgpt.com/docs/app/commands) · [离线阅读与单项目技能](Glassbox-Defense.md)
 
+### 试一次跨端探索
+
+1. 在有收藏功能的本地项目问「我的书签怎么刷新就没了？帮我找写入和读回的位置」。先核对文件和行号。如果有多个可能的功能，进一步说明看到的文字。
+2. 说「保存这个问题和位置」。同一台电脑、同一用户、同一项目根目录下，在另一款助手、VS Code 或 CLI 打开探索记录。记录按目录区分，不会在不同设备或项目副本间自动同步。
+3. 说「只看验证计划」，检查将运行的测试、程序或页面。支持的范围包括 Node 测试、GCC 双输入对照和浏览器单次点击。只在信任项目且了解运行范围时确认。要保留结果，在确认时一并说「验证后保存这次实测」。验证过程中项目可能产生副作用；记录写入失败时可先读回本次输出，无需重跑。
+4. 之后可以追问「这次点击实际经过哪里？」或「两组输入的退出码分别是多少？」。引用文件变更后请重新查找，旧位置不能直接当作新版证据。需要多次交互时，请在 VS Code 或 CLI 中[连续观察](#连续观察从页面到数据库)，保存后可在助手里回看。
+
 ## 从源码验证
 
-按 [README](../README.md#从源码构建和验证) 安装依赖并构建。两个桌面助手的技能由 `integrations/defense/glassbox/SKILL.md` 生成，运行 `npm run build:plugins` 同步。
+按 [README](../README.md#从源码构建和验证) 安装依赖并构建。桌面助手共用 [技能模板](../integrations/defense/desktop.md) 和 [本地探索入口](../integrations/defense/explore.mjs)。单项目离线版仍使用独立的只读技能。
 
 - `npm run build:preview`：从当前检出重建两个安装包，再组装体验包并核对版本、文件和 SHA256。新增运行模块需先纳入 Git。清单为 `dist/Glassbox-0.4.0.sha256`，可在构建目录用 `npm run verify:preview` 复核。
 
+- `npm run build:desktop`：同步两份技能、构建探索引擎、观察程序及两个桌面包，生成 `dist/Glassbox-Desktop-0.4.0.sha256`。
+- `npm run verify:desktop`：从两份归档验证脚本、实测、保存失败与旧版本隔离；不需要登录助手。
+- `npm run verify:cross`：先构建以上两组包，准备 g++ 和 Chromium。在临时工程中让四个入口接续一条浏览器实测，再跨助手核对两组 C++ 输入。
 - `npm run test:plugins`：检查本机讲解、Harness 菜单、离线侧栏和模拟模型交互。
 - `npm run verify:cli`：在临时目录安装 CLI 包，检查跨文件定位和边界条件。
 - `node checks/plugins/vscode.mjs`：在 Windows 临时环境安装 VSIX。VS Code 1.151+ 还会在隐藏的扩展宿主中核对选区和命令。
-- `node checks/plugins/codex.mjs`：在隔离配置中用本机 Codex 安装、读取示例、卸载。可传入 ZIP 解压目录核对发布包。
+- `node checks/plugins/codex.mjs`：用本机 Codex CLI 在隔离配置中安装、定位示例、查看验证计划并卸载。默认用 dist ZIP，也可传入 ZIP 或解压目录。
+- `node checks/plugins/harness.mjs <宿主依赖目录>`：从 TGZ 加载并停用技能，检查实际项目调用。目录内需装有 `@deepseek-ai/cordis@4.3.0` 和 `@deepseek-ai/dsh-skill@0.4.0-rc.1`。
+
+### 持续集成
+
+[Glassbox CI](../.github/workflows/ci.yml) 在每次推送和 PR 上分别构建 Windows、Ubuntu 安装包，复核生成文件、离线安装、四端接续、侧栏和固定对照。Windows 额外运行 `node checks/ci/regression.mjs core`。成功后按平台保留安装包和校验清单 14 天。
+
+默认分支推送、`v*` 标签和手动运行还会测试 VS Code 扩展宿主、Codex 本地市场和 Harness 技能注册，并在单独的 Windows 任务准备数据库、NestJS 和 Spring 依赖，运行 `node checks/ci/regression.mjs sql`。两组回归均要求实际运行且没有失败、跳过或待办。PR 若要验数据库，可手动触发完整工作流。CI 不使用在线模型。
 
 ### 复测两个入口
 

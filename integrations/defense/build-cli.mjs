@@ -14,6 +14,10 @@ await mkdir(dist,{recursive:true});
 using stage=mkdtempDisposableSync(join(tmpdir(),'glassbox-cli-'));
 const manifest=JSON.parse(await readFile(join(root,'package.json'),'utf8'));
 const lock=JSON.parse(await readFile(join(root,'package-lock.json'),'utf8'));
+// Never silently omit a new runtime module (and never ship arbitrary local files).
+const missing=execFileSync('git',['ls-files','--others','--exclude-standard','-z','--',...manifest.files],options)
+  .split('\0').filter(f=>/\.(?:[cm]?js|py|java|css|html)$/i.test(f));
+if(missing.length)throw Error('CLI 源码尚未纳入 Git，请先确认这些文件：\n'+missing.join('\n'));
 for(const path of Object.keys(lock.packages)){
   if(path.startsWith('node_modules/'))await cp(join(root,path),join(stage.path,path),{recursive:true});
 }

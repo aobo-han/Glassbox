@@ -1,7 +1,5 @@
-import {createHash,randomUUID} from 'node:crypto';
-import {homedir} from 'node:os';
-import {join,resolve} from 'node:path';
-import {mkdirSync,readFileSync,renameSync,rmSync,writeFileSync} from 'node:fs';
+import {appendExploration} from './explore-history.mjs';
+export {listExplorations,loadExploration,forgetExploration} from './explore-history.mjs';
 import {readWorkspace} from './workspace.mjs';
 import {runWorkspaceTests,isTest} from './workspace-tests.mjs';
 import {runNativeTrial} from './native-trial.mjs';
@@ -94,41 +92,7 @@ export async function verifyProject(root,ex,{id,position,inputs,prediction,signa
     '\n'+note+(lanes.length>100?'仅列前 100 个线程。':''),sites,others,threads};
 }
 
-// A single explicit checkpoint, shared by the two local clients. Never load
-// instructions or commands from a project directory.
-function store(root){
-  const dir=process.env.GLASSBOX_EXPLORATIONS_DIR||join(homedir(),'.glassbox','explorations');
-  const path=resolve(root);
-  const key=createHash('sha256').update(process.platform==='win32'?path.toLowerCase():path).digest('hex');
-  return {dir,file:join(dir,key+'.json')};
-}
-export function saveExploration(root,ex,{id,question,questionPosition,file:source,line,column,result}){
+export function saveExploration(root,ex,state){
   current(root,ex);
-  if(result?.kind==='flow'){
-    // Persist only the display report, never form data or replayable actions.
-    const fields=['kind','label','file','line','column','step','method','path','reload','resource',
-      'op','table','before','after','added','removed','updated'];
-    const location=site=>Object.fromEntries(fields.filter(k=>Object.hasOwn(site,k)).map(k=>[k,site[k]]));
-    result={kind:'flow',text:result.text,sites:result.sites.map(location),
-      others:(result.others||[]).map(location),threads:[]};
-  }
-  const {dir,file}=store(root);
-  const record={version:ex.project.version,savedAt:new Date().toISOString(),id,question:question?.slice(0,600),questionPosition,file:source,line,column,result};
-  mkdirSync(dir,{recursive:true,mode:0o700});
-  const tmp=file+'.'+randomUUID();
-  try{
-    writeFileSync(tmp,JSON.stringify(record),{mode:0o600,flag:'wx'});
-    renameSync(tmp,file);
-  }finally{rmSync(tmp,{force:true})}
-  return record;
+  return appendExploration(root,ex,state);
 }
-export function loadExploration(root,ex){
-  let data;
-  try{data=JSON.parse(readFileSync(store(root).file,'utf8'))}
-  catch(e){if(e.code==='ENOENT')return null;throw Error('无法读取上次进度。')}
-  if(!data?.version||!data.savedAt)throw Error('保存的进度格式不正确。');
-  const stale=data.version!==ex.project.version;
-  if(stale)return {stale,savedAt:data.savedAt,question:data.question};
-  return {...data,stale};
-}
-export function forgetExploration(root){rmSync(store(root).file,{force:true})}

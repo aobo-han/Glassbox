@@ -33,6 +33,7 @@
     "build:vscode": "node integrations/defense/build-vscode.mjs",
     "build:cli": "node integrations/defense/build-cli.mjs",
     "build:preview": "node integrations/defense/build-preview.mjs",
+    "verify:preview": "node checks/plugins/preview.mjs",
     "verify:cli": "node checks/plugins/cli.mjs",
     "build:plugins": "node integrations/defense/build-plugins.mjs",
     "test:plugins": "node --test checks/plugins/*.test.mjs && node checks/plugins/panel.mjs && node checks/plugins/exploration.mjs",

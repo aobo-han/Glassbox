@@ -1,7 +1,9 @@
 // Exercise the bundled webview and both sides of its message bridge offline.
 import assert from 'node:assert/strict';
-import {existsSync,readFileSync} from 'node:fs';
+import {existsSync,mkdtempDisposableSync,readFileSync,writeFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
+import {tmpdir} from 'node:os';
+import {fileURLToPath} from 'node:url';
 import {runInNewContext} from 'node:vm';
 import {join} from 'node:path';
 import {chromium} from 'playwright-core';
@@ -60,16 +62,18 @@ try{
     env:{clipboard:{writeText:async t=>{copied=t}}}
   };
   const require=createRequire(import.meta.url),module={exports:{}};
-  const bundle=readFileSync(new URL('../../plugins/vscode/out/extension.cjs',import.meta.url),'utf8');
+  const extensionPath=fileURLToPath(new URL('../../plugins/vscode',import.meta.url));
+  const bundle=readFileSync(join(extensionPath,'out/extension.cjs'),'utf8');
   editor.revealRange=()=>{};
   document.lineCount=code.split('\n').length;
   document.lineAt=pos=>({range:{start:pos,end:pos}});
   runInNewContext(bundle,{module,Buffer,TextEncoder,TextDecoder,setTimeout,clearTimeout,require:id=>id==='vscode'?vscode:require(id)});
-  module.exports.activate({subscriptions:[]});
+  module.exports.activate({subscriptions:[],extensionPath});
   const webview={onDidReceiveMessage:fn=>{receive=fn},postMessage:msg=>page.evaluate(m=>postMessage(m,'*'),msg)};
-  provider.resolveWebviewView({webview,visible:true,onDidChangeVisibility(){},onDidDispose(){}});
-  // Real host bridge for editor actions. The project view gets deterministic
-  // packets below so this offline check never runs a project or a test runner.
+  let disposeView;
+  provider.resolveWebviewView({webview,visible:true,onDidChangeVisibility(){},onDidDispose(fn){disposeView=fn}});
+  // Use deterministic packets for running projects, then cross the real
+  // extension/worker bridge for local saves and cancelled confirmations.
   let catalogMessages;
   await page.exposeFunction('sendToHost',msg=>catalogMessages?catalogMessages.push(msg):receive(msg));
   await page.evaluate(()=>{window.acquireVsCodeApi=()=>({postMessage:window.sendToHost})});
@@ -268,9 +272,10 @@ try{
   await snap('verify');
   await get('save').click();
   await expectMessage('save',{question:'谁用到了它？'});
-  await show({saved:{stale:false,savedAt:'2026-01-01T06:08:00Z'}});
+  const saved={key:'new',title:'grade',stale:false,status:'同版记录',savedAt:'2026-01-01T06:08:00Z'};
+  await show({saved,records:[saved]});
   await get('resume').click();
-  await expectMessage('resume');
+  await expectMessage('resume',{key:'new'});
   await show({feature,question:'上次的问题',answer,position:{file:'main.cpp',line:5}});
   await get('localAnswer').locator('button').waitFor();
   assert.equal(await get('follow').inputValue(),'上次的问题');
@@ -293,11 +298,46 @@ try{
   await expectMessage('locate',{file:'other.test.mjs',line:5});
   await get('back').click();
   await expectMessage('back');
-  await show({saved:{stale:true,savedAt:'2026-01-01T06:08:00Z'},plan:{kind:'node',description:'运行 node:test'}});
-  await get('forget').waitFor();
-  assert.ok(await get('resume').isHidden());
+  const old={...saved,key:'old',historical:true,stale:true,status:'相关源码已变化 · 需复验',
+    changedFiles:['grade.hpp'],hasResult:true,question:'负数时会怎样？'};
+  const records=[{...saved,relatedKeys:['old']},old,{...saved,key:'unrelated',title:'print'}];
+  await show({saved:records[0],records});
+  await get('historyToggle').click();
+  await get('relatedOnly').check();
+  assert.equal(await get('historyList').locator('.entry').count(),2);
+  assert.match(await get('relatedHint').textContent(),/不能证明行为相同/);
+  await themes('history');
+  await get('relatedOnly').uncheck();
+  assert.equal(await get('historyList').locator('.entry').count(),3);
+  await get('historySearch').fill('没有此项');
+  assert.match(await get('historyList').textContent(),/没有匹配/);
+  await get('historySearch').fill('负数');
+  assert.equal(await get('historyList').locator('.entry').count(),1);
+  await get('historyList').getByText(old.question,{exact:false}).click();
+  await expectMessage('resume',{key:'old'});
+  await show({saved,records,recordKey:'old',feature,question:old.question,
+    review:{...old,previousText:'原输出 1 <img src=x> · grade.hpp:3'}});
+  assert.ok(await get('history').isHidden());
+  assert.match(await get('reviewChanges').textContent(),/grade\.hpp/);
+  await get('previousReport').locator('summary').click();
+  assert.match(await get('previousText').textContent(),/原输出 1/);
+  assert.equal(await get('previousText').locator('button,img,a').count(),0);
+  assert.ok(await get('scopeBar').isHidden());
+  await get('prepareCheck').click();
+  assert.ok(await get('verify').isVisible());
+  assert.equal(await get('first').inputValue(),'');
+  assert.equal(catalogMessages.length,0,'Opening old evidence or a recheck form must not execute code');
+  await show({saved,records,recordKey:'unchanged',review:{...old,stale:false,changedFiles:[],
+    status:'引用文件未变 · 历史记录'},result:{...result,sites:[write]}});
+  assert.match(await get('result').textContent(),/旧版结果/);
+  await get('result').locator('button').filter({hasText:'记录读写'}).click();
+  await expectMessage('locate',{file:write.file,line:write.line});
+  await get('historyToggle').click();
+  await get('historyList').getByRole('button',{name:/删除记录.*负数/}).click();
+  await expectMessage('forget',{key:'old'});
   await get('forget').click();
-  await expectMessage('forget');
+  await expectMessage('forget',{all:true});
+  await show({version:'v2',plan:{kind:'node',description:'运行 node:test'}});
   await get('check').locator('summary').click();
   await get('prediction').fill('空值会被拒绝');
   await get('verify').click();
@@ -375,7 +415,86 @@ try{
   await get('verify').click();
   assert.match(await get('result').textContent(),/先写下你的预测/);
   assert.equal(catalogMessages.length,0);
+
+  // Switch back to the real host and bundled worker in a disposable project.
+  // Only verification *previews* are allowed. Confirm deletions separately.
+  catalogMessages=undefined;
+  using project=mkdtempDisposableSync(join(tmpdir(),'glassbox 记录 '));
+  const root=project.path,source=join(root,'main.cpp');
+  const prior=process.env.GLASSBOX_EXPLORATIONS_DIR;
+  process.env.GLASSBOX_EXPLORATIONS_DIR=join(root,'.progress');
+  writeFileSync(source,'int main(){return 0;}');
+  writeFileSync(join(root,'index.html'),'<button id="keep">稍后读</button>');
+  writeFileSync(join(root,'reading.js'),[
+    "document.querySelector('#keep').onclick=()=>localStorage.setItem('page','3');",
+    "const restored=localStorage.getItem('page');"
+  ].join('\n'));
+  vscode.window.activeTextEditor=undefined;
+  vscode.workspace.workspaceFolders=[{uri:{scheme:'file',fsPath:root}}];
+  vscode.workspace.textDocuments=[];
+  vscode.workspace.isTrusted=true;
+  let allowDelete=false;
+  const prompts=[];
+  vscode.window.showWarningMessage=(prompt,options,action)=>{
+    if(!options?.modal)errors.push(prompt);
+    prompts.push(action);
+    if(allowDelete&&['删除','清除全部'].includes(action))return action;
+  };
+  const clickModal=async(target,expected)=>{
+    await target.click();
+    for(let i=0;!prompts.length&&i<40;i++)await page.waitForTimeout(20);
+    assert.equal(prompts.shift(),expected);
+  };
+  try{
+    await buttons.get('glassbox.catalog')();
+    await get('projectName').filter({hasText:'glassbox 记录'}).waitFor();
+    await get('follow').fill('刚才读到第三页，为什么下次打开又是第一页？');
+    await get('askLocal').click();
+    await get('featureName').filter({hasText:'稍后读'}).waitFor();
+    await get('localAnswer').locator('[data-location="reading.js:2"]').first().waitFor();
+    assert.match(await get('localAnswer').textContent(),/可能.*稍后读/);
+    await get('home').click();
+    await get('features').locator('button').filter({hasText:'main.cpp'}).click();
+    await get('featureName').filter({hasText:'main'}).waitFor();
+    for(const [index,q] of ['第一条问题','第二条问题'].entries()){
+      await get('follow').fill(q);
+      await get('save').click();
+      await get('historyToggle').filter({hasText:'· '+(index+1)}).waitFor();
+    }
+    writeFileSync(source,'\nint main(){return 1;}');
+    await get('reload').click();
+    await get('notice').filter({hasText:'源码已变化'}).waitFor();
+    await get('historyToggle').click();
+    const firstRecord=get('historyList').locator('.entry').filter({hasText:'第一条问题'});
+    await firstRecord.click();
+    await get('reviewChanges').filter({hasText:'main.cpp'}).waitFor();
+    assert.equal(await get('follow').inputValue(),'第一条问题');
+    assert.ok(await get('scopeBar').isHidden());
+    assert.match(await get('entry').textContent(),/main\.cpp:2/);
+    await get('prepareCheck').click();
+    assert.equal(prompts.length,0);
+    await page.locator('input[value=change]').check();
+    await clickModal(get('verify'),'运行验证');
+    assert.ok(await get('review').isVisible());
+    await get('historyToggle').click();
+    const remove=get('historyList').getByRole('button',{name:/删除记录.*第一条问题/});
+    await clickModal(remove,'删除');
+    await firstRecord.waitFor();
+    allowDelete=true;
+    await clickModal(remove,'删除');
+    await get('historyToggle').filter({hasText:'· 1'}).waitFor();
+    assert.equal(await firstRecord.count(),0);
+    assert.ok(await get('review').isHidden());
+    assert.match(await get('historyList').textContent(),/第二条问题/);
+    await clickModal(get('forget'),'清除全部');
+    await get('saved').waitFor({state:'hidden'});
+    assert.equal(prompts.length,0);
+  }finally{
+    disposeView();
+    if(prior===undefined)delete process.env.GLASSBOX_EXPLORATIONS_DIR;
+    else process.env.GLASSBOX_EXPLORATIONS_DIR=prior;
+  }
   assert.equal(requests.length,2,'Local evidence queries must not send model requests');
   assert.deepEqual(errors,[]);
-  console.log('PASS 目录与查证、结构、预测验证、自动观察与停止、连续观察与刷新、续查、深浅色与高对比窄侧栏、调用返回、改动后草稿恢复、模型与受限模式');
+  console.log('PASS 目录与查证、结构、预测验证、自动观察与停止、连续观察与刷新、多条记录与局部复验、删除确认、深浅色与高对比窄侧栏、调用返回、改动后草稿恢复、模型与受限模式');
 }finally{await browser.close()}

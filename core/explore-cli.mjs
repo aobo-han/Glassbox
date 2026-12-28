@@ -4,7 +4,7 @@ import {resolve} from 'node:path';
 import {stripVTControlCharacters} from 'node:util';
 import {readWorkspace} from './workspace.mjs';
 import {createExplorer} from './explorer.mjs';
-import {verifyProject,verificationPlan,saveExploration,loadExploration,forgetExploration} from './explore-actions.mjs';
+import {verifyProject,verificationPlan,saveExploration,listExplorations,loadExploration,forgetExploration} from './explore-actions.mjs';
 import {flowPlan,createFlow} from './observe-flow.mjs';
 
 const pageSize=8;
@@ -20,7 +20,9 @@ const help=[
   '选中可观察的按钮后，输入 v 或「观察」自动点击并记录变化。可用 v 加空格写下预测。',
   '输入 f 或「流程」连续操作项目的页面，按编号填表、点击、刷新，输入「结束」查看完整记录。',
   'e 回看已有结果，不重新执行。o 查看其他用例，t 查看本次验证的线程。',
-  'w 保存当前页的位置、问题和验证结果，覆盖本工程的上次记录。r 继续，d 删除记录。',
+  'w 另存一条记录；l 查看历史，l 关键词 筛选，l @2 看与第 2 条相关的探索。',
+  'r 继续最新一条，r 2 打开列表第 2 条。旧版记录不会自动执行，核对后按 v 复验。',
+  'd 2 删除列表第 2 条，d 删除最新一条，d all 清空本工程记录；删除前需确认。',
   'u 重新读取改动后的源码，? 查看帮助，q 退出。也可输入对应的中文指令。'
 ];
 
@@ -166,7 +168,7 @@ export async function exploreCommand(input='.'){
     finally{if(hidden){hidden=false;print('')}}
   }
 
-  let view;
+  let view,listed;
   const history=[];
   const summaries=new Map();
   function open(next){
@@ -179,6 +181,28 @@ export async function exploreCommand(input='.'){
     open({title:(term?'搜索「'+term+'」':'功能目录')+' · '+matches.length+' 项',
       text:matches.length?'':'没有匹配的功能。试试其他词，或直接提问。',
       rows:matches.map(f=>({feature:f,label:f.display||label(f),file:first(f).file,line:first(f).focus,column:first(f).column}))});
+  }
+  function records(term=''){
+    const all=listExplorations(root,ex);
+    const ref=term.match(/^@(\d+)$/);
+    if(ref){
+      const key=recordKey(ref[1]);
+      const entry=all.find(r=>r.key===key);
+      if(!entry)throw Error('这条记录已删除。请用 l 刷新列表。');
+      listed=all.filter(r=>r===entry||entry.relatedKeys.includes(r.key));
+      term='与「'+entry.title+'」关联 · 共用证据文件不代表行为相同';
+    }else listed=all.filter(r=>[r.title,r.question,r.status].join(' ').toLowerCase().includes(term.toLowerCase()));
+    open({title:'探索记录 · '+listed.length+' 条'+(term?' · '+term:''),records:true,
+      text:listed.length?'输入编号继续查看，l @编号 看关联，d 编号 删除一条。打开不会重新运行项目。':
+        term?'没有匹配的记录。输入 l 查看全部。':'此工程还没有保存的记录。',
+      rows:listed.map(r=>({key:r.key,label:[r.title,r.question,r.status,r.relatedKeys.length?'关联 '+r.relatedKeys.length+' 条':'',
+        r.savedAt&&new Date(r.savedAt).toLocaleString()].filter(Boolean).join(' · ')}))});
+  }
+  function recordKey(n){
+    if(!n)return;
+    const key=listed?.[Number(n)-1]?.key;
+    if(!key)throw Error('请先用 l 查看记录，选择列表中的编号。');
+    return key;
   }
   function focus(site,keep=true){
     const {file,line,column}=site;
@@ -206,11 +230,11 @@ export async function exploreCommand(input='.'){
       text:[verification?.label||text,source,detail].filter(Boolean).join('\n'),rows:local.length?local:rows});
   }
   function context(){
-    const {feature,question,questionPosition,result}=view;
-    return {feature,...position(view),question,questionPosition,result};
+    const {feature,question,questionPosition,result,review,recordKey,draft}=view;
+    return {feature,...position(view),question,questionPosition,result,review,recordKey,draft};
   }
   function answer(question,questionPosition=position(view)){
-    let response=ex.answer(question,view.feature?.id,questionPosition,view.result);
+    let response=ex.answer(question,view.feature?.id,questionPosition,view.result?.historicalVersion?undefined:view.result);
     // A directory question can identify an action before any source line
     // has been opened. Do not choose the first of several possible actions.
     const selected=response.featureId&&ex.features.find(f=>f.id===response.featureId);
@@ -220,40 +244,80 @@ export async function exploreCommand(input='.'){
       response=ex.answer(question,selected.id,questionPosition);
     }
     open({title:(response.kind==='flow'?'本次实测 · ':'本机源码 · ')+question,
-      ...(changed?{feature:selected}:context()),question,questionPosition,text:response.text,rows:response.sites});
+      ...(changed?{feature:selected}:context()),question,questionPosition,draft:false,text:response.text,rows:response.sites});
   }
   function evidence(result){
     const title=result.kind==='flow'?'连续观察记录':result.kind==='browser'?'实际运行记录':'运行验证';
-    open({title,...context(),result,text:result.text,rows:result.sites,showingResult:true});
+    open({title,...context(),result,review:result.historicalVersion?view.review:undefined,text:result.text,rows:result.sites,showingResult:true});
+  }
+  function resume(key){
+    const saved=loadExploration(root,ex,key);
+    if(!saved)return print(key?'这条记录已删除，请用 l 刷新列表。':'此工程还没有保存的记录。');
+    if(saved.stale){
+      const target=ex.features.find(f=>f.id===saved.candidateId);
+      if(target)focus({feature:target,file:first(target).file,line:first(target).focus,column:first(target).column},false);
+      else menu();
+      view.recordKey=saved.key;
+      view.question=saved.question;
+      view.draft=!!saved.question;
+      view.review=['源码版本已变化，不能沿用旧位置。'+saved.status+'。',
+        saved.changedFiles.length?'涉及文件：'+saved.changedFiles.slice(0,6).join('、')+(saved.changedFiles.length>6?' 等':''):'',
+        saved.previousText?'旧版报告（仅供对照）：\n'+saved.previousText:'',
+        saved.kind==='flow'?'按 f 在当前版本重新观察，需确认。':target?'已按名称和文件找到当前候选入口，核对后按 v 复验。':
+        '请按当前源码重新查找入口，再按 v 复验。'].filter(Boolean).join('\n');
+      return render();
+    }
+    const target=ex.features.find(f=>f.id===saved.id);
+    const review=saved.historical?'源码版本已变化 · 引用文件未变。历史证据仅供参考，可按 '+(saved.kind==='flow'?'f':'v')+' 复验。':undefined;
+    if(saved.result?.kind==='flow'){
+      menu();
+      view.recordKey=saved.key;
+      view.review=review;
+      view.result=saved.result;
+      if(saved.file)focus(position(saved));
+    }else if(saved.file)focus({feature:target,...position(saved)},false);
+    else if(target)focus({feature:target,file:first(target).file,line:first(target).focus,column:first(target).column},false);
+    else menu();
+    view.recordKey=saved.key;
+    view.review=review;
+    view.result=saved.result;
+    if(saved.draft){view.question=saved.question;view.draft=true}
+    else if(saved.question)answer(saved.question,saved.questionPosition);
+    if(saved.result)evidence(saved.result);
+    print('已恢复本机记录，未重新运行项目。');
+    render();
   }
   function render(){
     const {title,text,rows,page}=view;
     const list=view.threads||rows;
     const start=page*pageSize,pages=Math.ceil(list.length/pageSize);
     print('',title+(pages>1?'  第 '+(page+1)+' / '+pages+' 页':''));
-    if(view.question&&!/^本(?:机源码|次实测) · /.test(title))print('问题：'+view.question);
+    if(view.review)print(view.review);
+    if(view.question&&!/^本(?:机源码|次实测) · /.test(title))print((view.draft?'待查问题：':'问题：')+view.question);
     if(view.feature&&!view.file)print('当前功能：'+label(view.feature));
     if(view.file&&!title.endsWith(at(view)))print('位置：'+(view.feature?label(view.feature)+' · ':'')+at(view));
     if(text)print(text);
     for(const [i,row] of list.slice(start,start+pageSize).entries()){
-      print(view.threads?'  '+row:'  '+(start+i+1)+'. '+row.label+'  '+at(row));
+      print(view.threads?'  '+row:'  '+(start+i+1)+'. '+row.label+(view.records?'':'  '+at(row)));
     }
+    if(view.records)return print('编号查看  n/p 翻页  l 查看全部  b 返回  m 目录  ? 帮助  q 退出');
     const browser=view.feature?.action&&verificationPlan(ex,view.feature.id).kind==='browser';
     if(view.showingResult&&view.result?.kind==='flow')print('输入「第 3 步」「前端请求」「后端处理」或「刷新后数据库怎么读写」筛选记录。');
     const keys=[rows.length?'编号查看':'',pages>1?'n/p 翻页':'',history.length?'b 返回':'',
       view.file?'[ ] 读源码':'/ 搜索','s 结构',plan&&!view.feature&&!view.file?'f 连续观察':'',
       view.result&&!view.showingResult?'e 结果':browser?'v 观察实际运行':'v 验证',
       view.result?.others?.length?(['browser','flow'].includes(view.result.kind)?'o 其他执行位置':'o 其他用例'):'',view.result?.threads?.length?'t 线程':'',
-      view.file||view.result||view.question?'w 保存':'r 继续','? 帮助','q 退出'];
+      view.file||view.result||view.question?'w 保存':'r 继续','l 历史','? 帮助','q 退出'];
     print(keys.filter(Boolean).join('  '));
   }
   function start(){
     history.length=0;
+    listed=undefined;
     summaries.clear();
     view=undefined;
     plan=flowPlan(root,ex);
     print('Glassbox · '+ex.project.name+'   本机源码快照，修改后按 u 刷新。',
-      '直接输入问题，例如「保存在哪里」「谁调用它」。只有确认验证后才会运行项目。');
+      '可以直接描述现象，例如「为什么重开后进度变了？」。确认验证后才会运行项目。');
     if(ex.features.some(f=>f.action&&verificationPlan(ex,f.id).kind==='browser'))print('用 /按钮文字 搜索，输入编号选中，再按 v 预览自动点击和观察。');
     menu();
     render();
@@ -266,10 +330,13 @@ export async function exploreCommand(input='.'){
     if(!line||['?','h','help','帮助'].includes(line))return print(...help);
     if(['b','返回'].includes(line)){
       if(!history.length)return print('已在目录。');
+      const from=view;
       view=history.pop();
       // Keep observations reachable when backing out of a structure or a
       // question. Never attach them to a different action or older result.
-      if(result&&feature&&view.feature===feature&&!view.result)view.result=result;
+      if(result&&!result.historicalVersion&&from.recordKey===view.recordKey&&feature&&view.feature===feature&&
+        !view.result&&!view.review)view.result=result;
+      if(view.records)listed=view.rows;
     }else if(['m','目录'].includes(line)){
       menu();
     }else if(['n','下一页','p','上一页'].includes(line)){
@@ -279,6 +346,7 @@ export async function exploreCommand(input='.'){
     }else if(/^\d+$/.test(line)){
       const site=rows[Number(line)-1];
       if(!site)return print('请选择列表中的编号。');
+      if(view.records)return resume(site.key);
       focus(site);
     }else if(line[0]==='/'||line.startsWith('搜索 ')){
       const term=line.replace(/^(?:\/|搜索 )/,'').trim();
@@ -311,7 +379,7 @@ export async function exploreCommand(input='.'){
     }else if(['v','观察','验证','v all','全部验证'].includes(line)||observe&&verificationPlan(ex,id).kind==='browser'){
       const observed=await verify(root,ex,id,position(view),read,print,session.signal,line==='v all'||line==='全部验证',observe?.[1]);
       if(!observed)return print('未运行项目。');
-      if(!view.showingResult&&!view.threads&&!view.showingOthers)view.result=observed;
+      if(!view.review&&!view.showingResult&&!view.threads&&!view.showingOthers)view.result=observed;
       evidence(observed);
     }else if(['e','结果'].includes(line)){
       if(!result)return print('当前没有验证结果。按 v 预览验证。');
@@ -324,29 +392,30 @@ export async function exploreCommand(input='.'){
       open({title:'运行线程 · '+result.threads.length+' 条',...context(),threads:result.threads});
     }else if(['w','保存'].includes(line)){
       if(!view.file&&!feature&&!question&&!result)return print('先选一个功能、提问或完成验证。');
-      saveExploration(root,ex,{id,...position(view),question,questionPosition:view.questionPosition,result});
-      return print('已保存到本机。下次在同一工程按 r 继续。');
-    }else if(['r','继续','恢复'].includes(line)){
-      const saved=loadExploration(root,ex);
-      if(!saved)return print('此工程还没有保存的记录。');
-      if(saved.stale)return print('源码版本已变化，不能沿用旧位置。按 u 刷新后重新选择。');
-      const target=ex.features.find(f=>f.id===saved.id);
-      if(saved.result?.kind==='flow'){
-        menu();
-        view.result=saved.result;
-        if(saved.file)focus(position(saved));
-      }else if(saved.file)focus({feature:target,...position(saved)},false);
-      else if(target)focus({feature:target,file:first(target).file,line:first(target).focus,column:first(target).column},false);
-      else menu();
-      view.result=saved.result;
-      if(saved.question)answer(saved.question,saved.questionPosition);
-      if(saved.result)evidence(saved.result);
-      print('已恢复本机记录，未重新运行项目。');
-    }else if(['d','删除'].includes(line)){
-      const confirm=await read('输入「删除」或 delete 清除此工程的本机记录，其他输入取消：');
+      const historical=view.review||result?.historicalVersion;
+      if(historical&&!question&&!feature&&!view.file)return print('请先选一个当前功能或提出问题。');
+      saveExploration(root,ex,{id,...position(view),question,draft:view.draft,questionPosition:view.questionPosition,result:historical?undefined:result});
+      if(historical)return print('已另存当前问题与位置，未复制旧版结果。');
+      return print('已保存到本机，新增一条记录。按 r 继续，l 查看历史。');
+    }else if(/^(l|历史|记录)(\s|$)/.test(line)){
+      records(line.replace(/^\S+\s*/,''));
+    }else if(/^(r|继续|恢复)(\s+\d+)?$/.test(line)){
+      return resume(recordKey(line.split(/\s+/)[1]));
+    }else if(/^(d|删除)(\s+(\d+|all|全部))?$/.test(line)){
+      const n=line.split(/\s+/)[1];
+      const all=n==='all'||n==='全部';
+      const key=all?undefined:recordKey(n);
+      const latest=listExplorations(root,ex);
+      const selected=key?latest.find(r=>r.key===key):latest[0];
+      if(!selected)return print('没有可删除的记录，请用 l 刷新列表。');
+      const scope=all?'全部 '+latest.length+' 条':selected.title+' · '+(selected.question||selected.savedAt||'');
+      const confirm=await read('输入「删除」或 delete 确认删除「'+scope+'」，其他输入取消：');
       if(!['删除','delete'].includes(confirm))return print('已取消。');
-      forgetExploration(root);
-      return print('已删除此工程的本机记录。');
+      forgetExploration(root,all?latest.map(r=>r.key):selected.key);
+      print(all?'已删除此工程的全部本机记录。':'已删除所选记录。');
+      history.length=0;
+      view=undefined;
+      records();
     }else if(['u','刷新'].includes(line)){
       ex=createExplorer(readWorkspace(root));
       return start();

@@ -299,19 +299,96 @@ function showFlow(previous){
   const target=live||history?$('flowReport'):$('check');
   if($('result').parentElement!==target)target.append($('result'));
 }
+function expandHistory(open){
+  $('history').hidden=!open;
+  $('historyToggle').setAttribute('aria-expanded',String(open));
+}
+const timestamp=record=>record.savedAt?new Date(record.savedAt).toLocaleString():'时间未知';
+function renderRecords(){
+  const {records,saved,recordKey}=catalog;
+  const anchor=records.find(item=>item.key===recordKey)||saved;
+  const filter=$('relatedOnly'),related=new Set(anchor.relatedKeys);
+  $('historyFilter').hidden=!related.size;
+  if(!related.size||filter.dataset.anchor!==anchor.key)filter.checked=false;
+  filter.dataset.anchor=anchor.key;
+  $('relatedLabel').textContent='只看'+(recordKey?'当前':'最新')+'记录及关联 · '+(related.size+1);
+  $('relatedHint').hidden=!filter.checked;
+  const query=$('historySearch').value.trim().toLowerCase();
+  const visible=records.filter(item=>(!filter.checked||item.key===anchor.key||related.has(item.key))&&
+    (!query||[item.title,item.question,item.status].join(' ').toLowerCase().includes(query)));
+  if(!visible.length){
+    $('historyList').replaceChildren(el('small','没有匹配的记录。'));
+    return;
+  }
+  pageOf($('historyList'),visible,item=>{
+    const row=el('div','');
+    const title=item.question?item.title+' · '+item.question:item.title;
+    const open=entry(title.length>72?title.slice(0,72)+'…':title,
+      timestamp(item)+' · '+item.status+(item.hasResult?' · 含结果':''),()=>post('resume',{key:item.key}));
+    open.title=title;
+    if(item.key===recordKey)open.setAttribute('aria-current','true');
+    const remove=el('button','删除…');
+    remove.className='link';
+    remove.setAttribute('aria-label','删除记录：'+title+' · '+timestamp(item));
+    remove.onclick=()=>post('forget',{key:item.key});
+    row.append(open,remove);
+    return row;
+  });
+}
+function showHistory(restored,sameProject){
+  const {records,saved,flow,review,feature,plan,flowPlan}=catalog;
+  $('saved').hidden=!saved||!!flow;
+  if(!saved||restored||!sameProject){
+    expandHistory(false);
+    $('historySearch').value='';
+  }
+  if(saved){
+    $('savedWhen').textContent='上次保存 · '+timestamp(saved);
+    $('resume').textContent=saved.historical?'查看上次记录':'继续上次探索';
+    $('resume').title=saved.title;
+    $('historyToggle').textContent='探索记录 · '+records.length;
+    renderRecords();
+  }else $('historyList').replaceChildren();
+  $('review').hidden=!review;
+  $('previousText').textContent=review?.previousText||'';
+  if(!review)return;
+  if(restored)$('previousReport').open=false;
+  $('reviewTitle').textContent=review.title;
+  $('reviewStatus').textContent='旧版记录 · '+timestamp(review)+' · '+review.status;
+  const changes=review.changedFiles||[];
+  $('reviewChanges').textContent=changes.length?'变动：'+changes.slice(0,3).join('、')+
+    (changes.length>3?' 等 '+changes.length+' 个文件':''):'';
+  $('reviewChanges').title=changes.join('\n');
+  $('previousReport').hidden=!review.previousText;
+  const isFlow=review.kind==='flow'||catalog.result?.kind==='flow';
+  const observe=isFlow&&flowPlan&&!feature;
+  const verify=!isFlow&&plan.kind!=='none'&&(feature||!review.stale);
+  const action=$('prepareCheck');
+  action.hidden=!observe&&!verify&&!!feature;
+  action.textContent=observe?'准备重新观察':verify?'准备复验':'重新查找功能';
+  action.onclick=()=>{
+    // Prepare only. Execution still requires the normal host confirmation.
+    if(verify)$('check').open=true;
+    const target=observe?'flowStart':!verify?'search':plan.kind==='native'?'first':'prediction';
+    $(target).focus();
+    $(target).scrollIntoView({block:'center'});
+  };
+  $('reviewNote').textContent=(review.stale?'旧行号已停用。':'引用文件未变，旧结果仍需复验。')+
+    (observe?'请重新操作页面。':verify?'请核对本版范围，重新填写预测。':
+      feature?'请用下方的当前源码重新核对。':'请在当前目录重新选择入口。');
+}
 function showCatalog(previous,sameProject){
-  const {name,query,entries,total,offset,feature,structure,plan,answer,result,saved,position,flow}=catalog;
+  const {name,query,entries,total,offset,feature,structure,plan,answer,result,position,flow}=catalog;
   const same=sameProject&&previous&&previous.version===catalog.version&&previous.feature?.id===feature?.id;
   const locked=!!catalog.busy,browser=plan.kind==='browser';
-  for(const name of ['reload','saved','find','features','pager','groups','scopeBar','relations','localAnswer','result'])$(name).inert=locked;
+  for(const name of ['reload','saved','review','find','features','pager','groups','scopeBar','relations','localAnswer','result'])$(name).inert=locked;
   $('projectName').textContent=name;
-  $('saved').hidden=!saved||!!flow;
   $('reload').hidden=$('projectTools').hidden=!!flow;
   showFlow(previous);
-  if(saved){
-    $('savedWhen').textContent=saved.stale?'源码已变化，请重新查证。':'上次保存 · '+new Date(saved.savedAt).toLocaleString();
-    $('resume').hidden=!!saved.stale;
-  }
+  const restored=catalog.recordKey&&(!sameProject||previous?.recordKey!==catalog.recordKey);
+  showHistory(restored,sameProject);
+  $('save').textContent=catalog.review?'另存当前问题':'保存进度';
+  $('save').title=catalog.review?'仅保存当前源码的位置与问题，不复制旧版结果':'新增一条本机记录，保留以前的探索';
   if(position){
     const address=position.file+':'+position.line;
     const label=catalog.positionLabel;
@@ -321,9 +398,9 @@ function showCatalog(previous,sameProject){
   }
   $('directory').hidden=!!feature||!!flow;
   $('feature').hidden=!feature;
-  const example=(entries.find(f=>f.observable)||entries.find(f=>f.id.startsWith('native:')))?.name;
-  $('follow').placeholder=result?.kind==='flow'?'试试「第 3 步」或「刷新后数据库怎么读写？」':
-    position?'谁用到了这里？':feature?'谁用到了它？':'例如：'+(example||'保存功能')+'在哪里？';
+  const native=entries.find(f=>f.id.startsWith('native:'));
+  $('follow').placeholder=result?.kind==='flow'&&!catalog.review?'试试「第 3 步」或「刷新后数据库怎么读写？」':
+    position?'谁用到了这里？':feature?'谁用到了它？':native?'例如：'+native.name+'在哪里？':'描述现象，例如：为什么重开后进度变了？';
   if(catalog.question!==undefined)$('follow').value=catalog.question;
   if(!same||query!==previous?.query||offset!==previous?.offset)$('content').scrollTop=0;
   if(feature){
@@ -397,7 +474,7 @@ function showCatalog(previous,sameProject){
   $('predictionLabel').hidden=!browser&&plan.kind!=='node';
   $('predictionTitle').textContent=browser?'你的预测（可选）':'你的预测';
   $('prediction').placeholder=browser?'点击后，页面会发生什么变化？':'例如：负数会触发错误分支';
-  if(!same){
+  if(!same||restored){
     $('experiment').reset();
     $('check').open=false;
   }
@@ -410,8 +487,9 @@ function showCatalog(previous,sameProject){
   $('localAnswer').hidden=!answer;
   report($('localAnswer'),answer,catalog.asked||'源码依据');
   const history=result?.kind==='flow';
-  report($('result'),locked&&!flow?null:result,history?'连续观察记录':browser?'实际运行记录':'验证结果');
+  report($('result'),locked&&!flow?null:result,catalog.review?'旧版结果 · 尚未复验':history?'连续观察记录':browser?'实际运行记录':'验证结果');
   if(flow&&(!previous?.flow||previous.busy&&!locked))$('content').scrollTop=0;
+  else if(restored&&catalog.review)$('review').scrollIntoView({block:'start'});
   else if(!flow&&!locked&&result&&(!same||previous?.busy||result.text!==previous?.result?.text))$('result').scrollIntoView();
   else if(answer&&(!same||answer.text!==previous?.answer?.text||catalog.asked!==previous?.asked))$('localAnswer').scrollIntoView();
   else if(structure&&!previous?.structure)$('relations').scrollIntoView();
@@ -447,8 +525,12 @@ $('stopObservation').onclick=()=>{
   post('stopObservation');
 };
 $('save').onclick=()=>post('save',{question:$('follow').value.trim()});
-$('resume').onclick=()=>post('resume');
-$('forget').onclick=()=>post('forget');
+$('resume').onclick=()=>post('resume',{key:catalog.saved.key});
+$('historyToggle').onclick=()=>expandHistory($('history').hidden);
+$('historySearch').oninput=renderRecords;
+$('relatedOnly').onchange=renderRecords;
+$('historyRefresh').onclick=()=>post('history');
+$('forget').onclick=()=>post('forget',{all:true});
 $('askLocal').onclick=()=>{
   const question=$('follow').value.trim();
   if(question)post('question',{question});

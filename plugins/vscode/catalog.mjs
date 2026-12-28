@@ -2,7 +2,7 @@ import {parentPort,workerData} from 'node:worker_threads';
 import {readWorkspace} from '../../core/workspace.mjs';
 import {createExplorer} from '../../core/explorer.mjs';
 import {digest} from '../../studio/digest.js';
-import {verificationPlan,verifyProject,saveExploration,loadExploration,forgetExploration} from '../../core/explore-actions.mjs';
+import {verificationPlan,verifyProject,saveExploration,listExplorations,loadExploration,forgetExploration} from '../../core/explore-actions.mjs';
 import {flowPlan,createFlow} from '../../core/observe-flow.mjs';
 
 // Keep indexing and verification off the Extension Host event loop.
@@ -38,13 +38,10 @@ function page(query='',offset=0,id){
     const path=ex.path(f);
     if(path.length)feature.groups.splice(1,0,{name:'候选调用路径',open:true,items:path});
   }
-  let saved,warning;
-  try{
-    const record=loadExploration(root,ex);
-    if(record)saved={savedAt:record.savedAt,stale:record.stale};
-  }catch(e){warning=e.message}
+  let records=[],warning;
+  try{records=listExplorations(root,ex)}catch(e){warning=e.message}
   return {name:project.name,version:project.version,query,offset:start,total:all.length,warning,
-    entries:all.slice(start,start+12).map(brief),feature,plan:verificationPlan(ex,id),flowPlan:continuous,saved};
+    entries:all.slice(start,start+12).map(brief),feature,plan:verificationPlan(ex,id),flowPlan:continuous,records,saved:records[0]};
 }
 
 let abort,verification,flow,closing;
@@ -63,21 +60,45 @@ async function respond(m,seq){
         state:id&&id!==m.id?page('',0,id):undefined};
     }
     case 'save':return saveExploration(root,ex,m);
+    case 'history':return listExplorations(root,ex);
     case 'resume':{
-      const saved=loadExploration(root,ex);
-      if(!saved||saved.stale)throw Error('没有与当前源码一致的进度。');
-      const id=saved.id??(saved.file&&!saved.result?ex.at(saved.file,saved.line,saved.column)?.id:undefined);
+      const saved=loadExploration(root,ex,m.key);
+      if(!saved)throw Error('未找到这条记录，请刷新探索记录。');
+      // Re-resolve a changed entry against the current snapshot only. Never
+      // jump to, ask about or run code at an address from a stale report.
+      const id=saved.stale?saved.candidateId:
+        saved.id??(saved.file&&!saved.result?ex.at(saved.file,saved.line,saved.column)?.id:undefined);
       const state=page('',0,id);
+      state.recordKey=saved.key;
+      if(saved.stale||saved.historical){
+        const {key,title,savedAt,status,stale,changedFiles,previousText,kind}=saved;
+        state.review={key,title,savedAt,status,stale,changedFiles,previousText,kind};
+      }
+      if(saved.stale){
+        state.asked=saved.question;
+        return {state,question:saved.question||''};
+      }
       if(saved.file)state.position={file:saved.file,line:saved.line,column:saved.column};
-      if(saved.question){
+      if(saved.question&&!saved.draft){
         state.asked=saved.question;
         state.questionPosition=saved.questionPosition||state.position||{};
-        state.answer=ex.answer(saved.question,id,state.questionPosition,saved.result);
+        state.answer=ex.answer(saved.question,id,state.questionPosition,saved.historical?undefined:saved.result);
       }
       if(saved.result)state.result=saved.result;
       return {state,question:saved.question||'',file:saved.file,line:saved.line,column:saved.column};
     }
-    case 'forget':return forgetExploration(root);
+    case 'forget':{
+      if(m.all===true&&m.key===undefined){
+        // A concurrent CLI save during the confirmation dialog is not part
+        // of the set the user agreed to delete.
+        const keys=m.keys??listExplorations(root,ex).map(r=>r.key);
+        if(!Array.isArray(keys))throw Error('无法确认要清除的记录。');
+        forgetExploration(root,keys);
+        return;
+      }
+      if(typeof m.key!=='string'||!m.key)throw Error('请选择要删除的记录。');
+      return forgetExploration(root,m.key);
+    }
     case 'startFlow':
       if(!continuous||flow||abort)throw Error('当前不能开始连续观察。');
       flow=createFlow(root,ex,progress=>parentPort.postMessage({seq,progress}));

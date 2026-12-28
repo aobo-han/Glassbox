@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFileSync,execFile} from 'node:child_process';
 import {mkdirSync,mkdtempDisposableSync,readFileSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -19,6 +19,25 @@ function example(root){
   writeFileSync(join(root,'main.cpp'),'#include "成绩 计算/grade.hpp"\nint main() {\n  return grade(59);\n}');
   writeFileSync(join(root,'成绩 计算','grade.hpp'),'int grade(int n){\n  if(n >= 60) return 1;\n  return 0;\n}');
 }
+
+test('两个终端同时保存不覆盖；按问题筛选、删除或取消只影响选中的记录',async()=>{
+  using temp=mkdtempDisposableSync(join(tmpdir(),'glassbox 多端 '));
+  const cwd=temp.path;
+  example(cwd);
+  const save=question=>new Promise((ok,fail)=>{
+    const child=execFile(process.execPath,[cli,'explore'],{
+      cwd,windowsHide:true,timeout:15000,env:{...process.env,GLASSBOX_EXPLORATIONS_DIR:join(cwd,'.explorations')}
+    },(err,out)=>err?fail(err):ok(out));
+    child.stdin.end('1\n'+question+'\nw\nq\n');
+  });
+  for(const output of await Promise.all([save('第一组输入的结果'),save('第二组输入的结果')]))assert.match(output,/已保存到本机/);
+  assert.match(run(cwd,['l','q']),/探索记录 · 2 条/);
+  assert.match(run(cwd,['l 第二组','r 1','b','d 1','取消','q']),/探索记录 · 1 条[\s\S]*已恢复本机记录[\s\S]*第二组输入[\s\S]*已取消/);
+  assert.match(run(cwd,['l 第二组','d 1','删除','q']),/已删除所选记录/);
+  const output=run(cwd,['l','1','q']);
+  assert.match(output,/探索记录 · 1 条[\s\S]*第一组输入/);
+  assert.doesNotMatch(output,/第二组输入/);
+});
 
 test('一次会话从目录跨文件下钻、提问、返回、翻页和搜索，不必重输命令',()=>{
   using temp=mkdtempDisposableSync(join(tmpdir(),'glassbox 探索 '));

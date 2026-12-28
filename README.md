@@ -10,18 +10,18 @@ Glassbox 帮你看懂自己和团队写出来的代码，包括由 AI 实现的�
 
 **0.4.0 是本地预览版，尚未发布。** 在源码仓库根目录用 Node.js 24 运行 `node cli.mjs explore .` 即可试用。也可以[构建并安装 VS Code 插件或 CLI](docs/Glassbox-Plugins.md#安装本地预览版)。
 
-- **VS Code**：打开受信任的本地工程文件夹，点活动栏的 Glassbox。搜索功能、函数或文件，点一项查看源码。输入问题，点「查找依据」；展开「查看结构」核对哪些地方可能共用同一段代码。
+- **VS Code**：打开受信任的本地工程文件夹，点活动栏的 Glassbox。可以直接描述现象，点「查找依据」；也可以搜索功能、函数或文件。展开「查看结构」核对哪些地方可能共用同一段代码。
 - **终端**：安装后在工程目录输入 `glassbox`。输入 `/关键词` 搜索，输入编号打开，直接输入问题。用 `b` 返回、`s` 看结构、`?` 看帮助、`q` 退出。
 
 两端默认在本机查找，无需模型。目录能识别部分 JavaScript 事件、接口和 C/C++ 函数，其他源码可按文件查看。C/C++ 还可右键「用 Glassbox 讲解」或运行 `glassbox explain 文件:行号`，沿判断和候选调用往下读。
 
 ### 用一个例子试试
 
-在 Glassbox 仓库里查“工作台点了保存，记录存到哪里？”：
+在 Glassbox 仓库里直接问“我刚刚明明翻到第三步，为什么下次打开又回到第二步了？”：
 
-1. 搜索「保存探索」（终端输入 `/保存探索`），打开对应功能。
-2. 输入「存到哪里」，打开「本地读写」里的 `set(mode, run)`。在 [studio/records.js](studio/records.js) 核对它打开了哪个数据库。这里看到的是源码，尚不能说明刚才那次保存是否成功。
-3. 点「保存进度」或输入 `w`。下次打开同一路径，点「继续上次探索」或输入 `r`。两个入口共享一份本机进度，重新保存会覆盖；源码变化后需要重新查证。
+1. 从候选「保存探索」查起。找不到时可补充按钮文字或输入 `/保存探索`。线索来自当前项目的源码，还不能说明刚才那次保存是否成功。
+2. 追问「存到哪里」「重开从哪里读回」，在 [studio/records.js](studio/records.js) 对照写入和读取。可以先预测只切换位置、不再次保存的结果，再做验证。
+3. 点「保存进度」或输入 `w`，每次新增一条。打开「探索记录」或输入 `l` 按问题筛选，两个入口共享历史。下次点「继续上次探索」或输入 `r`。改版后旧结果单独标记，涉及的源码变化时需复验。
 
 想核对预测，展开「验证预测」或输入 `v`，查看范围并确认后才运行。支持在原工程运行识别到的全部 `node:test` 测试，或用 GCC 在临时目录编译一个 C/C++ 入口源文件及其头文件，对比两组标准输入。临时目录不是安全沙箱，只运行可信项目。[验证示例和记录管理](docs/Glassbox-Plugins.md#验证预测)
 
@@ -49,8 +49,8 @@ npm ci
 npx playwright-core install chromium
 npm ci --prefix integrations
 npm ci --prefix plugins/vscode --ignore-scripts
-npm run build:plugins
-npm run build:cli
+npm run build:preview
+npm run verify:preview
 npm run verify:cli
 npm run test:plugins
 npm run build:defense
@@ -61,7 +61,7 @@ npm run verify:features
 npm test
 ```
 
-安装包输出到 `dist/`。只构建 VS Code 插件可以用 `npm run build:vscode`。[插件安装验证](docs/Glassbox-Plugins.md#从源码验证)
+安装包输出到 `dist/`。`build:preview` 同步构建 VSIX、CLI、体验包与 SHA256 清单，并检查内容。只构建 VS Code 插件可以用 `npm run build:vscode`。另用 `npm run build:plugins` 构建桌面助手插件。[插件安装验证](docs/Glassbox-Plugins.md#从源码验证)
 
 直接阅读另一个工程可运行 `node cli.mjs explore ./项目目录`。在支持的前后端工程中按 `f`，或在 VS Code 功能目录点「连续观察…」，[从页面操作跟到请求、后端和 SQLite 或 MySQL](docs/Glassbox-Plugins.md#连续观察从页面到数据库)。用 `node cli.mjs features .` 列出当前工程的功能；省略路径会展示内置示例「拾页」。`node cli.mjs self contrast` 用 Glassbox 自身的记录做一次对照实验。工作台内的「问 Codex」需要已登录的 Codex CLI。
 

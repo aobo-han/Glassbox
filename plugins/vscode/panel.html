@@ -97,6 +97,19 @@ header nav button[aria-pressed=true]{border-bottom-color:var(--active);color:var
 #project{margin:9px 0}
 #project h2{font-size:1em;margin:0}
 #saved{margin:6px 0;border-left:2px solid var(--active);padding-left:8px}
+#historySearch{margin-block:4px}
+#historyFilter{margin:3px 0 6px}
+#historyFilter small{display:block}
+#relatedOnly{vertical-align:middle;margin:0 5px 0 0}
+#historyList{max-height:42vh;overflow-y:auto;scrollbar-width:thin}
+#historyList>div{display:flex;align-items:center;border-top:1px solid var(--line)}
+#historyList .entry{flex:1;padding-left:0}
+#historyList .entry small{white-space:normal}
+#historyList .link{flex:none}
+#historyList [aria-current]{background:var(--vscode-list-inactiveSelectionBackground,var(--hover))}
+#review{border-block:1px solid var(--line);padding:8px 0;margin-bottom:8px}
+#review p,#review h3{margin:3px 0}
+#previousText{max-height:36vh;overflow-y:auto;scrollbar-width:thin}
 #flowPanel{margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--line)}
 #flowPanel h3{margin:0}
 #flowStart{width:100%;margin-bottom:4px}
@@ -178,9 +191,32 @@ header nav button[aria-pressed=true]{border-bottom-color:var(--active);color:var
       <small id="savedWhen"></small>
       <div class="bar">
         <button class="link" id="resume">继续上次探索</button>
-        <button class="link" id="forget">清除记录</button>
+        <button class="link" id="historyToggle" aria-expanded="false" aria-controls="history">探索记录</button>
+      </div>
+      <div id="history" hidden>
+        <input id="historySearch" type="search" placeholder="按功能、问题或状态筛选" aria-label="筛选探索记录">
+        <div id="historyFilter">
+          <label><input id="relatedOnly" type="checkbox"><span id="relatedLabel"></span></label>
+          <small id="relatedHint">同一入口或证据文件，不能证明行为相同。</small>
+        </div>
+        <div id="historyList"></div>
+        <div class="bar">
+          <button class="link" id="historyRefresh">刷新记录</button>
+          <button class="link" id="forget">清除全部记录…</button>
+        </div>
       </div>
     </div>
+    <section id="review" hidden>
+      <small id="reviewStatus"></small>
+      <h3 id="reviewTitle"></h3>
+      <p id="reviewChanges" class="muted"></p>
+      <details id="previousReport">
+        <summary>查看旧版结果</summary>
+        <p id="previousText" class="report"></p>
+      </details>
+      <p id="reviewNote"></p>
+      <button class="link" id="prepareCheck"></button>
+    </section>
     <section id="flowPanel" hidden>
       <div id="flowOpen">
         <button id="flowStart" class="primary">连续观察…</button>

@@ -5,6 +5,17 @@ import {fileURLToPath} from 'node:url';
 
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const {name,version}=JSON.parse(await readFile(join(root,'package.json'),'utf8'));
+const editor=JSON.parse(await readFile(join(root,'plugins/vscode/package.json'),'utf8'));
+if(editor.version!==version)throw Error('请统一 VS Code 和 CLI 的版本号。');
+const untracked=execFileSync('git',['ls-files','-z','--others','--exclude-standard','--','plugins/vscode',
+  'integrations/defense/build-preview.mjs','checks/plugins/preview.mjs'],{cwd:root,encoding:'utf8',windowsHide:true})
+  .split('\0').filter(file=>/\.(?:[cm]?js|html|svg)$/.test(file));
+if(untracked.length)throw Error('预览版源码尚未纳入 Git，请先确认这些文件：\n'+untracked.join('\n'));
+
+// Same-version artifacts may be left from a different checkout. Always build
+// both entry points against this tree before assembling the preview.
+await import('./build-cli.mjs');
+await import('./build-vscode.mjs');
 const cli=name+'-'+version+'.tgz';
 const zip=join(root,'dist','Glassbox-'+version+'.zip');
 const start=`输入 60 和 -1，「成绩判定」明明不同，为什么程序的退出码都是 0？
@@ -56,7 +67,7 @@ const grade=`inline int grade(int score) {
 // Check both artifacts before touching an existing preview. Fixed ZIP entry
 // times make unchanged input packages produce the same preview on rebuild.
 execFileSync(process.platform==='win32'?'python':'python3',['-c',`
-import io, json, sys, tarfile, zipfile
+import hashlib, io, json, sys, tarfile, zipfile
 from pathlib import Path
 data = json.load(sys.stdin.buffer)
 vsix = Path('dist/Glassbox-Code.vsix')
@@ -71,8 +82,14 @@ with zipfile.ZipFile(buffer, 'w') as archive:
         archive.writestr(zipfile.ZipInfo(file.name), file.read_bytes(), zipfile.ZIP_DEFLATED)
     for path, text in data['examples'].items():
         archive.writestr(zipfile.ZipInfo(path), text, zipfile.ZIP_DEFLATED)
-Path(sys.argv[1]).write_bytes(buffer.getvalue())
+preview = Path(sys.argv[1])
+preview.write_bytes(buffer.getvalue())
+preview.with_suffix('.sha256').write_bytes(''.join(
+    hashlib.sha256(file.read_bytes()).hexdigest() + '  ' + file.name + '\\n'
+    for file in (vsix, cli, preview)
+).encode('utf-8'))
 `,zip],{cwd:root,windowsHide:true,input:JSON.stringify({version,cli,examples:{
   'START.txt':start,'example/main.cpp':main,'example/grade.hpp':grade
 }})});
+await import('../../checks/plugins/preview.mjs');
 console.log(zip);

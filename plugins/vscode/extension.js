@@ -86,6 +86,17 @@ export function activate(context){
     pages.push({...page,busy:false});
     if(pages.length>12)pages.shift();
   }
+  function syncHistory(records){
+    for(const page of [catalog,...pages]){
+      page.records=records;
+      page.saved=records[0];
+      if(!page.recordKey||records.some(r=>r.key===page.recordKey))continue;
+      delete page.recordKey;
+      delete page.review;
+      delete page.result;
+      delete page.answer;
+    }
+  }
   const controls=()=>({following,back:catalog?historyTitle(pages.at(-1)):trail.at(-1)?.data.name||pageTitle(returnPage),
     trail:trail.map(s=>s.id)});
   const render=(extra={})=>send({type:'show',data:session?.data,id:session?.id,serial,loading,notice,
@@ -165,7 +176,8 @@ export function activate(context){
       const current=catalog;
       clear();
       catalog=catalog?pages.pop():returnPage;
-      if(current?.result&&current.feature?.id===catalog.feature?.id)catalog.result??=current.result;
+      if(current?.result&&!current.review&&!catalog.review&&current.recordKey===catalog.recordKey&&
+        current.feature?.id===catalog.feature?.id)catalog.result??=current.result;
       returnPage=undefined;
       return restorePage(catalog);
     }
@@ -298,8 +310,7 @@ export function activate(context){
       if(rescan&&state.version===previous.version){
         pages.push(...history);
         catalog=previous;
-        catalog.saved=state.saved;
-        for(const item of pages)item.saved=state.saved;
+        syncHistory(state.records);
         if(catalog.position)await locate(catalog.position,true);
         return {name:catalog.name,total:catalog.total,version:catalog.version,feature:catalog.feature?.name};
       }
@@ -392,8 +403,8 @@ export function activate(context){
       action=previous.flow?.actions.find(a=>a.id===msg.actionId);
       if(!action)return;
     }
-    const {name,version,query,offset,total,entries,plan,flowPlan,saved}=previous;
-    const page=catalog=start?{name,version,query,offset,total,entries,plan,flowPlan,saved,
+    const {name,version,query,offset,total,entries,plan,flowPlan,saved,records}=previous;
+    const page=catalog=start?{name,version,query,offset,total,entries,plan,flowPlan,saved,records,
       flow:{page:'正在打开页面…',actions:[]}}:{...previous};
     page.busy=true;
     serial++;notice='';render();
@@ -456,7 +467,7 @@ export function activate(context){
         const question=msg.question?.trim().slice(0,600);
         if(!question)return;
         const position=page.position;
-        const answer=await request('question',{question,result:['browser','flow'].includes(page.result?.kind)?page.result:undefined});
+        const answer=await request('question',{question,result:!page.review&&['browser','flow'].includes(page.result?.kind)?page.result:undefined});
         if(!active()||position!==page.position)return;
         if(!page.flow&&answer.featureId&&answer.featureId!==id){
           const selected=await request('catalog',{id:answer.featureId});
@@ -479,33 +490,51 @@ export function activate(context){
         const prompt=browser?'自动点击「'+page.plan.action+'」并观察实际运行？':'运行此工程的代码？';
         const confirmed=await window.showWarningMessage(prompt,{modal:true,
           detail:worker.root+'\n'+page.plan.description+'\n程序以你的账户权限运行，请只验证你信任的代码。'},browser?'开始观察':'运行验证',...more);
-        if(!active()||!confirmed)return;
+        if(!active()||!confirmed||!workspace.isTrusted)return;
         page.busy=true;render();
         const result=await request('verify',{inputs,prediction:prediction.slice(0,600),all:more.includes(confirmed)});
-        if(!page.stopping)page.result=result;
+        if(active()&&!page.stopping){
+          if(page.review)rememberPage(page);
+          delete page.review;
+          delete page.recordKey;
+          page.result=result;
+        }
       }
       if(msg.type==='save'){
         const question=msg.question||page.asked;
+        if(!question&&!id&&!page.position&&(!page.result||page.review))throw Error('先选一个功能、提问或完成验证。');
         const questionPosition=question===page.asked?page.questionPosition:page.position;
-        const saved=await request('save',{question,questionPosition:questionPosition||{},...page.position,result:page.result});
-        page.saved={savedAt:saved.savedAt,stale:false};
-        for(const other of pages)other.saved=page.saved;
-        notice='已保存到本机，同一工程的 CLI 和 VS Code 都可以继续。';
+        // Saving a current-source follow-up must not promote old evidence.
+        await request('save',{question,draft:!!question&&question!==page.asked,questionPosition:questionPosition||{},
+          ...page.position,result:page.review?undefined:page.result});
+        notice=page.review?'已另存当前问题与位置，未复制旧版结果。':'已新增一条本机记录，可在 CLI 或 VS Code 继续。';
       }
       if(msg.type==='forget'){
-        const confirmed=await window.showWarningMessage('删除此工程的本机进度和已保存结果？',{modal:true},'删除');
-        if(!active()||confirmed!=='删除')return;
-        await request('forget');
-        delete page.saved;
-        for(const other of pages)delete other.saved;
-        notice='已删除本机记录。';
+        const all=msg.all===true&&msg.key===undefined;
+        const item=page.records.find(r=>r.key===msg.key);
+        if(!all&&!item)return;
+        const keys=all?page.records.map(r=>r.key):undefined;
+        const prompt=all?'清除这个工程的全部 '+keys.length+' 条探索记录？':'删除这条探索记录？';
+        const detail=(all?worker.root+'\n包括筛选后未显示的记录。':item.title+' · '+new Date(item.savedAt).toLocaleString()+
+          (item.question?'\n'+item.question:''))+
+          '\n记录和已保存的结果将从本机删除，CLI 和 VS Code 都无法再恢复。';
+        const action=all?'清除全部':'删除';
+        const confirmed=await window.showWarningMessage(prompt,{modal:true,detail},action);
+        if(!active()||confirmed!==action||!workspace.isTrusted)return;
+        await request('forget',all?{all:true,keys}:{key:item.key});
+        notice=all?'已清除所确认的探索记录。':'已删除这条记录。';
+      }
+      if(['save','forget','history'].includes(msg.type)){
+        const records=await request('history');
+        if(active())syncHistory(records);
       }
       if(msg.type==='resume'){
-        const saved=await request('resume');
+        const saved=await request('resume',{key:msg.key});
         if(!active())return;
         rememberPage(page);
         catalog=saved.state;
-        notice='已恢复上次进度，没有重新运行。';
+        syncHistory(catalog.records);
+        notice=catalog.review?'已打开旧版记录，未重新运行。':'已恢复探索进度，未重新运行。';
         return await restorePage(catalog);
       }
     }catch(e){if(active())notice=e.message}

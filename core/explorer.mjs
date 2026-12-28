@@ -4,6 +4,7 @@ import {isNative} from '../studio/features/source-files.js';
 import {lesson} from '../studio/features/lesson.js';
 import {bodyInfo} from '../studio/features/indexer-native.js';
 import {codeLinks} from './explore-links.mjs';
+import {intentFinder,reopen} from './explore-intent.mjs';
 import {jsxActions} from '../integrations/jsx-actions.mjs';
 
 const first=f=>f.groups[0].items[0];
@@ -211,6 +212,8 @@ export function createExplorer(project){
     return edges;
   }
 
+  let intents;
+  const intent=()=>intents??=intentFinder(features,calls,rows,js);
   function answer(question,id,loc,result){
     const q=question.trim().slice(0,600);
     if(result?.kind==='flow'){
@@ -222,8 +225,11 @@ export function createExplorer(project){
       .replace(/(?:这个功能|这段代码|功能)?(?:在(?:哪[里儿]?|什么地方)|怎么(?:工作|实现|运行)的?|是怎么实现的|的实现|有什么用|是什么|为什么|的代码|在哪个文件中)[呢吗啊？?。!！]*$/,'')
       .replace(/[「」“”"'`？?。！!]/g,'').trim();
     const exact=term?features.filter(f=>f.name===term):[];
-    if(exact.length>1)return {text:'有多个同名入口，请选择具体位置。',sites:exact.map(f=>location(first(f),f.name))};
+    if(exact.length>1)return {text:'有多个同名入口，请选择具体位置。',sites:exact.map(f=>({...location(first(f),f.name),featureId:f.id}))};
+    // "关闭后再打开" describes a condition, not necessarily the button 关闭.
+    const reopening=reopen.test(q);
     const mentions=!exact.length?features.filter(f=>f.name.length>=2&&
+      !(reopening&&/^(?:打开|关闭|刷新|重开|重启|恢复|重新打开)$/.test(f.name))&&
       (f.category==='action'||f.category==='api')&&q.includes(f.name)):[];
     const longest=mentions.reduce((n,f)=>Math.max(n,f.name.length),0);
     const named=mentions.filter(f=>f.name.length===longest);
@@ -252,6 +258,10 @@ export function createExplorer(project){
     if(!selected){
       if(candidates.length)return res('找到 '+candidates.length+' 个相关入口，先核对这些位置：',
         candidates.slice(0,10).map(f=>location(first(f),f.name)));
+      // A help message or test fixture may contain the question verbatim.
+      // Prefer evidence from indexed entry points over a plain text hit.
+      const suggested=intent().suggest(q);
+      if(suggested)return suggested;
       const sites=[];
       if(term.length>=2){
         for(const [file,text] of Object.entries(sources)){
@@ -261,19 +271,28 @@ export function createExplorer(project){
           if(sites.length>=8)break;
         }
       }
-      return sites.length?res('这些源码中出现了关键词，尚不能确定它们都参与了同一个功能。',sites):
-        res('还没有定位到具体位置。可以输入功能名、按钮文字、函数名或文件名，例如“'+features[0]?.name+'在哪里”。');
+      if(sites.length)return res('这些源码中出现了关键词，尚不能确定它们都参与了同一个功能。',sites);
+      return res('还没有定位到具体位置。请补充操作前后看见的文字，或描述重新打开时发生了什么。');
     }
     const f=selected,root=first(f),items=entries(f);
     const output=term&&f.outputs?.find(o=>includes(o.title,term.toLowerCase()));
     if(output)return res('这段文字出现在 '+f.name+' 的输出语句中。核对输出值的来源及相关调用：',
       [location(output,output.title),...f.groups.filter(g=>g.items[0].kind==='call').map(g=>location(g.items[1]))]);
     if(/谁.*(?:用|调|共享)|共用|共享|影响|调用者|哪里.*调/.test(q)){
-      const focused=js.callers(f,loc);
+      const focused=loc?.file===root.file&&loc.line===root.focus&&root.kind==='event'?null:js.callers(f,loc);
       if(focused)return res(focused.text,focused.sites);
       const links=shared(f);
-      return res(links.length?'按源码索引，以下入口也可能用到相关代码；不代表每次都执行。':'暂未找到其他入口的明确引用，无法据此断定没有影响。',
-        links.map(({owner,site,via})=>location(site,owner.name+' → '+via.label)));
+      const effects=links.filter(({via})=>via.kind==='storage'||via.kind==='request');
+      const text=effects.length?'优先列出共用存储或请求代码的入口；不代表读写同一份数据或实际执行。':
+        links.length?'按源码索引，以下入口也可能用到相关代码；不代表每次都执行。':'暂未找到其他入口的明确引用，无法据此断定没有影响。';
+      return res(text,(effects.length?effects:links).map(({owner,site,via})=>location(site,owner.name+' → '+via.label)));
+    }
+    // Restoring a question from the directory supplies its selected ID.
+    // Preserve the same candidate and positions, but never change an active
+    // selection on the strength of a fuzzy match.
+    if(!explicit&&!loc?.file&&!result&&reopening){
+      const suggested=intent().suggest(q);
+      if(suggested?.featureId===f.id)return suggested;
     }
     if(root.kind==='function'&&isNative(root.file)){
       const index={features:features.filter(g=>g.id.startsWith('native:'))};
@@ -283,9 +302,9 @@ export function createExplorer(project){
       const head=filter?(steps.length?'相关源码（静态推断）：':'当前范围没有识别出对应语句，请核对函数原文。'):data.outline;
       return res(f.name+' · '+head,steps.length?steps.map(s=>({file:s.file,line:s.line,label:s.example||s.detail})): [location(root)]);
     }
-    const focus=/存到|保存到|存储|数据库|哪张表|存在哪|保存于|写入|读取|读回|重开|恢复|加载|取回|再打开|刷新后/.test(q)?/本地读写|存储/:/请求|接口|后端/.test(q)?/接口|请求/:null;
+    const focus=reopening||/存到|保存到|存储|数据库|哪张表|存在哪|保存于|写入|读取|加载|取回/.test(q)?/本地读写|存储/:/请求|接口|后端/.test(q)?/接口|请求/:null;
     if(focus?.test('本地读写')){
-      const evidence=js.storage(f,q);
+      const evidence=intent().storage(f,q);
       if(evidence)return res(evidence.text,evidence.sites);
     }
     const route=!focus&&js.route(f);

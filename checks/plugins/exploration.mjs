@@ -16,6 +16,9 @@ writeFileSync(join(root,'index.html'),'<button id="save">保存位置</button>')
 writeFileSync(join(root,'save.test.mjs'),"import test from 'node:test';import {appendFileSync} from 'node:fs';\ntest('保存',()=>appendFileSync('visits','1'));");
 const client=projectWorker(fileURLToPath(new URL('../../plugins/vscode',import.meta.url)),root,[]);
 const cli=fileURLToPath(new URL('../../cli.mjs',import.meta.url));
+function terminal(input){
+  return execFileSync(process.execPath,[cli,'explore'],{input:input+'\nq\n',encoding:'utf8',cwd:root,windowsHide:true,timeout:15000});
+}
 try{
   const main=await client.send({type:'catalog',query:'保存位置'});
   const {id}=main.entries[0];
@@ -29,14 +32,57 @@ try{
   const result=await client.send({type:'verify',id,prediction:'能通过'});
   assert.match(result.text,/1 通过/);
   assert.match(result.threads[0],/主线程/);
-  await client.send({type:'save',id,question,result});
-  const output=execFileSync(process.execPath,[cli,'explore'],{
-    input:'r\nw\nq\n',encoding:'utf8',cwd:root,windowsHide:true,timeout:10000
-  });
+  const initial=await client.send({type:'save',id,question,result});
+  const output=terminal('r\nw');
   assert.match(output,/已恢复本机记录[\s\S]*能通过/);
   const resume=await client.send({type:'resume'});
   assert.equal(resume.state.feature.id,id);
   assert.deepEqual(resume.state.result,result);
   assert.equal(readFileSync(join(root,'visits'),'utf8'),'1');
-  console.log('PASS 项目目录与实测 · VS Code → CLI → VS Code 续查未重复执行');
+  const history=await client.send({type:'history'});
+  assert.equal(history.length,2);
+  assert.equal(history[1].key,initial.key);
+  assert.deepEqual(history[0].relatedKeys,[initial.key]);
+  const symptom='刚才的位置为什么重开后又变了？';
+  const hints=await client.send({type:'question',question:symptom});
+  assert.equal(hints.featureId,id);
+  assert.ok(terminal(symptom).includes(hints.text));
+  // A draft about another entry must not move the saved result to it.
+  const draft=await client.send({type:'save',id,question:'尚未查证的草稿',draft:true,result});
+  assert.match(terminal('r'),/待查问题：尚未查证的草稿[\s\S]*当前功能：保存位置[\s\S]*能通过/);
+  const unsent=await client.send({type:'resume',key:draft.key});
+  assert.equal(unsent.state.answer,undefined);
+  assert.equal(unsent.state.feature.id,id);
+  await client.send({type:'forget',key:draft.key});
+  await assert.rejects(client.send({type:'forget'}),/选择/);
+  writeFileSync(join(root,'elsewhere.py'),'a = 3');
+  const after=terminal('l\nl @2\nr 2\ne');
+  assert.match(after,/探索记录 · 2 条[\s\S]*引用文件未变[\s\S]*历史结果/);
+  writeFileSync(join(root,'main.js'),"\n\ndocument.querySelector('#save').addEventListener('click',()=>save());\nfunction save(){localStorage.setItem('value','2')}");
+  const changed=projectWorker(fileURLToPath(new URL('../../plugins/vscode',import.meta.url)),root,[]);
+  try{
+    const {state}=await changed.send({type:'resume',key:initial.key});
+    assert.equal(state.feature.name,'保存位置');
+    assert.equal(state.feature.groups[0].items[0].focus,3);
+    assert.equal(state.position,undefined);
+    assert.equal(state.result,undefined);
+    assert.ok(state.review.previousText.includes('能通过'));
+    assert.ok(state.review.changedFiles.includes('main.js'));
+    const cancel=terminal('l\nr 2\nv\n我猜还会通过\n取消');
+    assert.match(cancel,/需复验[\s\S]*旧版报告[\s\S]*未运行项目/);
+    assert.equal(readFileSync(join(root,'visits'),'utf8'),'1');
+    assert.match(terminal('r\nv\n只复验一次\n运行\nw'),/1 通过/);
+    assert.equal(readFileSync(join(root,'visits'),'utf8'),'11');
+    const latest=await changed.send({type:'resume'});
+    assert.equal(latest.state.review,undefined);
+    assert.ok(latest.state.result.text.includes('只复验一次'));
+    assert.match(terminal('l\nd 2\n删除'),/已删除所选记录/);
+    assert.deepEqual((await changed.send({type:'history'})).map(r=>r.key),[latest.state.recordKey,initial.key]);
+    await changed.send({type:'forget',key:initial.key});
+    assert.match(terminal('l'),/探索记录 · 1 条/);
+    assert.match(terminal('d all\n取消\nl'),/探索记录 · 1 条/);
+    await changed.send({type:'forget',all:true});
+    assert.match(terminal('r'),/还没有保存/);
+  }finally{changed.dispose()}
+  console.log('PASS VS Code ↔ CLI · 现象提问、关联记录、改版判定、确认复验与逐条删除');
 }finally{client.dispose()}

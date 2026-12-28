@@ -30,9 +30,16 @@ assert.match(branch.steps.find(s=>s.example).example,/60.*59/);
 assert.equal(branch.callers[0].file,'main.cpp');
 assert.equal(run('features','.','grade').feature.id,branch.id);
 assert.equal(run('self').kind,'index');
-const explore={...options,input:'1\n1\n谁调用它\nb\nq\n'};
-const session=process.platform==='win32'
-  ?execFileSync(process.env.ComSpec,['/d','/c','node_modules\\.bin\\glassbox.cmd','explore'],explore)
-  :execFileSync('./node_modules/.bin/glassbox',['explore'],explore);
+function explore(input){
+  const opts={...options,input:input+'\nq\n',env:{...process.env,GLASSBOX_EXPLORATIONS_DIR:join(cwd,'.history')}};
+  return process.platform==='win32'
+    ?execFileSync(process.env.ComSpec,['/d','/c','node_modules\\.bin\\glassbox.cmd','explore'],opts)
+    :execFileSync('./node_modules/.bin/glassbox',['explore'],opts);
+}
+const session=explore('1\n1\n谁调用它\nb');
 assert.match(session,/功能目录[\s\S]*函数 grade[\s\S]*main → grade/);
-console.log('PASS CLI',version,'· 离线安装、命令入口、跨文件、条件边界、功能目录和自身索引');
+writeFileSync(join(cwd,'index.html'),'<button id="a">收藏文章</button>');
+writeFileSync(join(cwd,'mark.js'),"document.querySelector('#a').onclick=()=>localStorage.setItem('star','1');");
+assert.match(explore('我的书签怎么刷新就没了？\nw\n1\nw'),/当前功能：收藏文章[\s\S]*localStorage[\s\S]*已保存到本机/);
+assert.match(explore('l\nr 2'),/探索记录 · 2 条[\s\S]*已恢复本机记录/);
+console.log('PASS CLI',version,'· 离线安装、跨文件、条件边界、自身索引、描述现象和跨会话历史');

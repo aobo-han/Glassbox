@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Glassbox · C / C++ 答辩练习</title>
+<style>/* styles */</style>
+<header><div class="wrap">
+  <strong class="brand"><!-- mark -->Glassbox</strong><h1>C / C++ 答辩练习</h1>
+  <div class="actions"><button id="pick">选择文件</button><button id="open" class="primary">打开项目文件夹</button></div>
+  <input hidden id="files" type="file" multiple><input hidden id="folder" type="file" webkitdirectory multiple>
+</div></header>
+<main class="wrap">
+  <div class="row intro"><strong id="name"></strong><span id="info"></span><span class="local">本机阅读 · 不上传、不运行</span></div>
+  <p id="notice" role="status" hidden></p>
+  <div class="work">
+    <aside>
+      <h2>函数与文件</h2>
+      <input type="search" id="search" aria-label="查找函数或文件" placeholder="查找函数或文件" autocomplete="off">
+      <nav id="list" aria-label="函数与文件"></nav>
+    </aside>
+    <section class="source">
+      <div class="row bar"><strong id="location"></strong><button id="whole" aria-pressed="false">完整文件</button></div>
+      <div id="code" tabindex="0" aria-label="所选源码"></div>
+    </section>
+    <section class="guide">
+      <h2>跟着代码看</h2>
+      <div id="steps"></div>
+      <div id="target" hidden></div>
+    </section>
+  </div>
+  <section class="practice">
+    <div class="row">
+      <label for="question" id="scope"></label>
+      <input id="question" maxlength="600" placeholder="想先弄懂哪一步？留空就从输入和输出开始" autocomplete="off">
+      <button id="prepare" class="primary" aria-expanded="false" aria-controls="handoff">预览答辩练习</button>
+    </div>
+    <div id="handoff" hidden>
+      <p>核对行号，删去不想分享的内容，再复制到 DeepSeek Harness 或 Codex。</p>
+      <textarea id="material" spellcheck="false" aria-label="可编辑的练习材料"></textarea>
+      <div class="row"><span id="feedback" role="status"></span><button id="copy" class="primary">复制练习内容</button></div>
+    </div>
+  </section>
+</main>
+<script>/* script */</script>
+</html>

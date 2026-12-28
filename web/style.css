@@ -1,0 +1,80 @@
+*{box-sizing:border-box}
+:root{font-family:"Segoe UI","Microsoft YaHei UI","PingFang SC",sans-serif;color:#19312e;background:#fffefa;--teal:#145e55;--soft:#60736e;--mono:Consolas,"Liberation Mono",monospace;-webkit-font-smoothing:antialiased}
+body,h1,h2,p{margin:0}body{display:flex;flex-direction:column;height:100vh;height:100dvh;min-height:440px}button,input,select{font:inherit;color:inherit}
+button{display:inline-flex;align-items:center;justify-content:center;gap:7px;background:none;border:none;padding:0;cursor:pointer}
+button:disabled{cursor:default;opacity:.45}
+button:focus-visible,a:focus-visible,select:focus-visible{outline:3px solid #62c0aa;outline-offset:3px}
+i[data-icon],svg{display:inline-flex;flex:none;vertical-align:middle;font-style:normal}
+[hidden]{display:none!important}
+#site{display:grid;grid-template-columns:54% 46%;flex:1;min-height:0;background:#fffefa;position:relative;container-type:size}
+#cover{background:#8fcacc url('/web/coast.svg') 47% 50% /cover no-repeat;position:relative;overflow:hidden}
+#cover::after{content:"";position:absolute;inset:75% 0 0;background:linear-gradient(transparent,rgba(5,34,39,.45));pointer-events:none}
+.wordmark,.byline{display:flex;align-items:center;position:absolute;left:6%;gap:10px}
+.wordmark{font-size:clamp(23px,2.1vw,32px);font-weight:750;letter-spacing:2px;color:#0f4844;top:6%}
+.wordmark span{font:italic 21px Georgia,serif;letter-spacing:-.4px;margin-top:5px}
+.byline{bottom:5%;font-size:14px;font-weight:500;letter-spacing:1px;color:white;z-index:1}
+#paper{display:flex;overflow:auto;overscroll-behavior:contain;min-width:0;position:relative}
+#content,.snapshot{width:min(388px,78%);margin:auto;padding:25px 0}
+#login h1,#journal h1,.snapshot h1{font-size:clamp(30px,2.65vw,40px);letter-spacing:1.1px;font-weight:720;color:#183833}
+.sub,.entry p{color:#60736e;font-size:15px;line-height:1.75;margin:10px 0 30px}
+#site label{display:block;font-size:14px;font-weight:600;margin:20px 0 9px}
+.field{display:flex;align-items:center;gap:12px;border:1px solid #cdd8d1;background:white;border-radius:10px;height:51px;padding:0 15px;color:#6a807a;transition:border-color .14s}
+.field:focus-within{border-color:var(--teal);box-shadow:0 0 0 3px #def2eb}
+.field input{min-width:0;width:100%;height:100%;padding:0;outline:none;background:none;border:0;font-size:16px;color:#173432}
+.field input[type=password]{letter-spacing:3px}
+.field button{height:100%;padding:0 2px}
+.primary{font-weight:600;background:var(--teal);height:50px;color:white;border-radius:10px;width:100%;margin-top:29px;font-size:16px;gap:10px;transition:background .15s}
+.primary:hover{background:#0b4a43}
+.examples{display:flex;justify-content:space-between;align-items:center;font-size:13px;color:#71807b;margin-top:17px;gap:4px;flex-wrap:wrap}
+.examples button,#logout{font-size:13px;font-weight:600;color:var(--teal)}
+.examples button:hover,#logout:hover{text-decoration:underline}
+form>div[role=alert]{font-size:13px;color:#ad3a29;margin-top:9px}
+form>div[role=alert]:not([hidden])+.primary{margin-top:13px}
+.signed{font-size:14px;color:#167154;display:flex;align-items:center;gap:5px;margin-bottom:12px}
+.signed i{width:22px;height:22px;display:grid;place-items:center;background:#dff4e8;border-radius:50%}
+.entry{margin:25px 0;border-block:1px solid #dce5dd;padding:25px 0}
+.date{font-size:13px;color:#87654e}
+.entry h2{font:600 23px/1.6 Georgia,"SimSun",serif;margin-top:12px}
+.entry p{margin:10px 0 0;line-height:1.9}
+#logout{font-size:14px}
+@container (height < 545px) {
+ #content,.snapshot{padding:16px 0;max-width:360px}
+ .sub{margin:5px 0 13px;font-size:14px}
+ #site label{margin:13px 0 6px}
+ .field{height:43px}
+ .primary{height:43px;margin-top:18px}
+ .examples{margin-top:12px}
+ .entry{margin:16px 0;padding:18px 0}
+ .wordmark{font-size:24px}
+ .wordmark svg{width:33px}
+ .snapshot{padding-top:52px}
+}
+@container (height < 415px) {
+ #site label{margin:9px 0 5px}
+ .sub{display:none}
+ .snapshot .examples{display:none}
+ .field{height:38px}
+ .snapshot h1{font-size:26px}
+ .wordmark span{display:none}
+}
+@container (width < 860px){
+ #content,.snapshot{width:84%}
+ .wordmark span{display:none}
+ #cover{background-position:35% 50%}
+ .wordmark{font-size:23px}
+ #site h1{font-size:29px}
+}
+@container (width < 626px){
+ #cover{height:clamp(116px,30cqh,290px);background-position:40% 43%}
+ .wordmark{font-size:20px;top:14px;left:18px;gap:5px}
+ .wordmark svg{width:30px;height:30px}
+ .byline{bottom:12px;left:19px;font-size:12px;gap:4px}
+ #paper{flex:1}
+ #content,.snapshot{width:min(87%,390px);padding:20px 0}
+ #site h1{font-size:26px}
+ .sub{margin:5px 0 13px;font-size:14px}
+ #site label{margin:12px 0 6px}.primary{margin-top:18px;height:45px}
+ .field{height:44px}
+ .examples{margin-top:13px}
+}
+@container (width < 626px) and (height < 560px){ #cover{display:none} }

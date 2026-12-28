@@ -1,0 +1,12 @@
+<main>
+<header><strong>接口调试</strong><select id="route" aria-label="选择接口"></select><span id="total"></span></header>
+<form id="query">
+  <select id="method" aria-label="请求方法"><option>GET</option><option>POST</option><option>PUT</option><option>PATCH</option><option>DELETE</option></select>
+  <input id="endpoint" aria-label="请求路径" required autocomplete="off" placeholder="/api/…">
+  <button id="send" type="submit">发送请求　→</button>
+</form>
+<div class="columns">
+  <section><label for="payload">请求体 <small>JSON</small></label><textarea id="payload" spellcheck="false" placeholder="无需请求体时留空"></textarea></section>
+  <section><label>响应 <output id="status">等待请求</output></label><pre id="result" tabindex="0">选择接口，确认参数后发送。返回结果将显示在这里。</pre></section>
+</div>
+</main>

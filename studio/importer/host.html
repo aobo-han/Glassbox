@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>独立网页副本</title>
+</head>
+<body>
+<script>
+'use strict';
+// Only an opaque, sandboxed frame launched by our own workbench can boot.
+// The port belongs to one instance, not to the project or a global listener.
+function start(event) {
+  if(window.origin!=='null'||event.source!==parent||event.origin!==location.origin||
+     !event.ports[0]||event.data?.type!=='glassbox-boot')return;
+  removeEventListener('message',start);
+  const script=document.createElement('script');
+  script.textContent='('+event.data.bootstrap+')(document.currentScript.input)';
+  script.input={...event.data.input,port:event.ports[0]};
+  document.body.append(script);
+}
+if(self!==parent)addEventListener('message',start);
+</script>
+</body></html>

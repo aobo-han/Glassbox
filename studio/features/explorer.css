@@ -1,0 +1,367 @@
+:host{display:block;height:100%;background:#fff}
+button,select{cursor:pointer}
+button:disabled{cursor:default}
+:focus-visible{outline:2px solid #167b66;outline-offset:1px}
+
+main{
+ --bg:light-dark(#ffffff,#15191c);--base:light-dark(#f6f8f8,#1b2024);--ink:light-dark(#212c32,#e6ecee);
+ --low:light-dark(#5b686e,#abb7be);--faint:light-dark(#5f706e,#93a0aa);--edge:light-dark(#dee5e6,#323c42);
+ --green:light-dark(#006b55,#69d9b2);--soft:light-dark(#e2f4ed,#163a33);--mid:light-dark(#56a18b,#438c78);
+ --blue:light-dark(#1b5098,#87bcff);--violet:light-dark(#783caa,#cc9cf3);
+ --str:light-dark(#9d4514,#f4b282);--danger:light-dark(#b91e28,#ff8d93);
+ --mono:"Cascadia Code",Consolas,"SFMono-Regular",monospace;--cs:13px;
+ container-type:inline-size;position:relative;min-height:100%;
+ background:var(--bg);color:var(--ink);font:14px/1.45 "Segoe UI","Microsoft YaHei",system-ui,sans-serif
+}
+main *{box-sizing:border-box;min-width:0}
+main [hidden]{display:none!important}
+main :is(button,select,input){border:none;background:none;color:inherit;font:inherit;margin:0;padding:0}
+main button{display:inline-flex;align-items:center;justify-content:center;gap:5px;border-radius:5px;min-height:28px;overflow-wrap:anywhere}
+main button:enabled:hover{color:var(--green);background:var(--soft)}
+main svg{flex:none}
+main :is(header,.brand,.project,nav,form,.strip){display:flex;align-items:center;gap:9px}
+main header{padding:0 16px;border-bottom:1px solid var(--edge);gap:15px;flex-wrap:wrap}
+main .brand{font:bold 16px "Segoe UI",sans-serif;color:var(--green);letter-spacing:-.45px;gap:6px}
+main .project{position:relative;border-left:1px solid var(--edge);padding-left:12px;color:var(--low)}
+main .project select{width:auto;appearance:none;padding:3px 18px 3px 0;color:var(--ink);background:var(--bg);font-weight:600;field-sizing:content}
+main .project option{background:var(--bg)}
+main .project svg{position:absolute;right:0;pointer-events:none}
+main nav{gap:8px;flex-wrap:wrap}
+main nav button{padding-inline:6px}
+main form{padding:8px 15px;border-top:1px solid var(--edge);background:var(--base);flex-wrap:wrap;overflow-wrap:anywhere}
+main input{flex:1 1 140px;background:var(--bg);border:1px solid var(--edge);border-radius:5px;padding:6px 9px}
+main form button{padding:4px 10px;color:var(--green)}
+main form button:disabled{color:var(--faint)}
+main #gr-context{color:var(--green);font-size:12px}
+main #gr-main{display:grid;grid-template-columns:minmax(0,1fr) clamp(234px,29%,310px)}
+main .strip{background:var(--base);min-height:32px;padding:4px 14px;font:12px/1.45 "Segoe UI","Microsoft YaHei",sans-serif;color:var(--low);border-block:1px solid var(--edge);flex-wrap:wrap}
+main .strip strong{font-weight:600;color:var(--ink)}
+main #gr-editor>.strip:first-child,main #gr-side>.strip{border-top:0}
+main .file strong{font:600 12.5px var(--mono)}
+main .file small{font:12px var(--mono);color:var(--low)}
+main .file .js{font:700 11px var(--mono);color:var(--str)}
+main .file span:last-child{margin-left:auto;color:var(--green);font:12px var(--mono)}
+
+
+main .source{padding-block:7px;user-select:text;overflow-wrap:anywhere;background:var(--bg)}
+main .line{display:grid;grid-template-columns:43px minmax(0,1fr);font:var(--cs)/1.44 var(--mono);padding-right:10px;align-items:start}
+main .line mark{font:inherit;white-space:pre-wrap;color:inherit;background:none;tab-size:2}
+main .line .ln{font:12px/1.63 var(--mono);color:var(--faint);text-align:right;padding-right:13px;user-select:none}
+main .line.hot{background:var(--soft);}
+main .line.hot .ln{color:var(--green)}
+main .line[data-node]:hover{background:color-mix(in srgb,var(--green) 9%,var(--bg))}
+main .kw{color:var(--violet)}
+main .fn{color:var(--blue)}
+main .st{color:var(--str)}
+main .num{color:var(--green)}
+main .comment{color:var(--low);font-style:italic}
+main #gr-side{display:flex;flex-direction:column;border-left:1px solid var(--edge)}
+main #gr-example{margin-left:auto;font-size:12px}
+
+
+main #gr-map{position:relative;flex:1;min-height:418px;background-color:var(--base);background-image:radial-gradient(circle,color-mix(in srgb,var(--low) 20%,transparent) .75px,transparent .9px);background-size:13px 13px}
+main #gr-map svg,main #gr-nodes{position:absolute;inset:0;width:100%;height:100%}
+main .node{position:absolute;transform:translate(-50%,-50%);background:var(--bg);border:1px solid var(--mid);border-radius:7px;flex-direction:column;gap:1px;padding:5px 3px;min-height:38px;line-height:1.3;color:var(--ink);font:12px/1.35 var(--mono);box-shadow:0 1px 2px #00000008}
+main .node small{display:block;font:12px/1.4 "Segoe UI","Microsoft YaHei",sans-serif;color:var(--low)}
+main .node.unused{border-color:var(--faint);color:var(--low);border-style:dashed;background:var(--base)}
+main .node[aria-pressed=true]{box-shadow:0 0 0 1px var(--green);background:var(--soft);border-color:var(--green);color:var(--green);font-weight:600}
+main .node[aria-pressed=true] small{color:var(--green)}
+main .node.cap{border-radius:32px}
+main .node.test{border-radius:3px}
+main .node.test:before{content:"";position:absolute;width:8px;height:8px;border-radius:1px;background:var(--bg);border:1.5px solid var(--green);left:-5px;top:calc(50% - 4px);transform:rotate(45deg)}
+main .node.unused.test:before{border-color:var(--faint)}
+main #gr-results .strip{padding-block:4px;min-height:35px}
+main #gr-results .strip button{font-size:12px;min-height:25px;margin-left:auto;padding-inline:5px;color:var(--green)}
+main #gr-summary{font-size:12px;color:var(--low)}
+main #gr-cases{display:grid;gap:1px;background:var(--edge);grid-template-columns:repeat(3,minmax(0,1fr))}
+main #gr-cases.pool{grid-template-columns:repeat(4,minmax(0,1fr))}
+main #gr-cases button{flex-direction:column;align-items:stretch;padding:9px 14px 10px;text-align:left;gap:4px;border-radius:0;background:var(--bg);border-bottom:3px solid transparent}
+main #gr-cases button:is([aria-pressed=true],:hover){background:var(--soft);color:var(--green)}
+main #gr-cases button[aria-pressed=true]{border-color:var(--green)}
+main .case-name{display:flex;align-items:center;gap:6px;font-weight:600;font-size:12.5px}
+main .case-name:before{content:"✓";color:var(--green)}
+main .pool .case-name:before{content:"";display:none}
+main .fail .case-name:before{content:"×";color:var(--danger)}
+main .values{font:12.5px/1.5 var(--mono);color:var(--low)}
+main .values b{font-weight:500;color:var(--ink)}
+main #gr-cases button[aria-pressed=true] .values b{color:var(--green)}
+@container(max-width:800px){
+ main header{gap:8px}
+ main .line{font-size:min(var(--cs),12.5px);grid-template-columns:35px 1fr;padding-right:6px}
+ main .line .ln{padding-right:9px}
+ main #gr-cases button{padding:8px 10px}
+ main nav{gap:3px}
+ main #gr-cases.pool{grid-template-columns:repeat(2,1fr)}
+}
+@container(max-width:650px){
+ main header{padding:10px 12px 0;row-gap:2px}
+ main nav{order:4;flex-basis:100%}
+ main #gr-main{grid-template-columns:1fr}
+ main #gr-side{border:0;border-top:1px solid var(--edge)}
+ main #gr-map{min-height:320px}
+ main .strip{padding-inline:10px}
+ main .line{font-size:min(var(--cs),12px);grid-template-columns:30px 1fr}
+ main .line .ln{font-size:11px}
+ main input{font-size:16px}
+ main #gr-cases button{padding:7px 8px}
+ main .file span:last-child{display:none}
+}
+@container(max-width:460px){
+ main #gr-cases:not(.pool){grid-template-columns:1fr}
+ main #gr-cases:not(.pool) button{flex-direction:row;justify-content:space-between;align-items:center;border-bottom:0;border-left:3px solid transparent}
+ main #gr-cases:not(.pool) button[aria-pressed=true]{border-left-color:var(--green)}
+ main #gr-cases .values{font-size:12px}
+ main nav button{padding-inline:4px}
+ main #gr-map{min-height:405px}
+}
+@media(pointer:coarse){
+ main :is(button,select),main #gr-results .strip button{min-height:44px}
+ main #gr-map{min-height:458px}
+}
+
+
+main header{padding:11px 16px;gap:12px}
+main nav{margin-left:auto;gap:3px}
+main nav button{padding:5px 10px;color:var(--low);font-size:13px;min-height:31px}
+main nav button[aria-pressed=true]{color:var(--green);background:var(--soft);font-weight:650}
+main #gr-chat{display:block;border:0;background:var(--bg);padding:14px 16px 9px}
+main #gr-composer{display:flex;gap:10px;align-items:center;padding:8px 8px 8px 14px;border:1px solid var(--mid);background:var(--bg);border-radius:10px;box-shadow:0 2px 5px rgba(10,60,47,.05)}
+main #gr-composer:focus-within{box-shadow:0 0 0 3px var(--soft);border-color:var(--green)}
+main .caret{font-size:15px;color:var(--green)}
+main #gr-context{background:var(--soft);color:var(--green);padding:4px 7px;border-radius:5px;font-weight:550;max-width:43%}
+main #gr-question{border:0;background:var(--bg);font-size:14px;padding:6px 2px;flex:1 1 100px}
+main #gr-question::placeholder{color:var(--low)}
+main #gr-defense{flex:none;border:1px solid var(--edge);font-size:13px;min-height:32px}
+main #gr-practice{background:var(--bg);color:var(--ink);width:min(740px,94vw);max-height:94dvh;padding:16px;border:1px solid var(--edge);border-radius:12px}
+main #gr-practice::backdrop{background:rgba(10,33,30,.38)}
+main #gr-practice-title{font-size:17px}
+main #gr-practice-tip{margin:8px 0 12px;color:var(--low)}
+main #gr-prompt{display:block;resize:vertical;width:100%;height:48dvh;margin-bottom:12px;padding:10px 12px;font:13px/1.6 var(--mono);background:var(--base);color:var(--ink);border:1px solid var(--edge);border-radius:6px}
+main #gr-copy-state{flex:1}
+main #gr-practice-close,main #gr-copy{margin-left:auto}
+main #gr-send,main #gr-copy{background:var(--green);color:var(--bg);border-radius:7px;min-height:32px;padding:5px 12px;flex:none;font-size:13px}
+main #gr-send:disabled{opacity:.74}
+main #gr-note{display:block;font-size:12px;margin-top:8px;color:var(--low)}
+main #gr-bread{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:4px 15px 9px;color:var(--low);border-bottom:1px solid var(--edge);font-size:12.5px}
+main #gr-bread button{padding-inline:5px;font-size:12.5px}
+main #gr-bread .here{color:var(--ink);font-weight:600;overflow-wrap:anywhere}
+main .tail{margin-left:auto;font-size:12px;color:var(--low)}
+main .drow{display:grid;grid-template-columns:minmax(0,1fr) minmax(145px,27%) minmax(90px,17%) 40px;align-items:center;min-height:43px;padding:0 12px;border-bottom:1px solid color-mix(in srgb,var(--edge) 70%,transparent)}
+main .drow:last-child{border-bottom:0}
+main .drow.dhead{background:var(--base);min-height:32px;color:var(--low);font-size:12px}
+main .drow.dhead span:first-child{padding-left:10px}
+main .drow .item{grid-column:1/4;display:grid;grid-template-columns:subgrid;justify-content:stretch;text-align:left;gap:0;min-height:42px;padding:0;font-size:13px;border-radius:0}
+main .drow:has(.item[aria-pressed=true]){background:var(--soft);font-weight:600}
+main .item[aria-pressed=true] .entry{color:var(--green)}
+main .entry{position:relative;display:flex;gap:9px;align-items:center;padding:6px 8px 6px calc(9px + var(--depth)*26px)}
+main .entry .branch{color:var(--green)}
+main .entry .twist{color:var(--low);width:14px}
+main .entry .lineage{position:absolute;top:0;bottom:0;border-left:1px solid var(--edge)}
+main .entry .leaf{font:600 11px var(--mono);color:var(--str)}
+main .entry .leaf-label{font:13px/1.4 var(--mono)}
+main .entry .top{font-weight:600}
+main .item .filepos{font:12px/1.45 var(--mono);color:var(--low);padding-right:6px}
+main .item .role{font-size:12px;color:var(--low)}
+main .item .role.pass{color:var(--green)}
+main .drow .rename{color:var(--low);min-width:30px;justify-self:end}
+main .drow .jump{color:var(--faint);margin-inline:auto}
+main .drow:last-child{padding-bottom:4px}
+main #gr-diagram{background-color:var(--base);background-image:radial-gradient(circle,color-mix(in srgb,var(--low) 15%,transparent) .8px,transparent .9px);background-size:15px 15px}
+main #gr-diagram .strip{justify-content:space-between;border-top:0}
+main .architecture{display:grid;grid-template-columns:repeat(3,1fr);position:relative;padding:26px 20px;column-gap:10%;row-gap:22px;align-items:center}
+main .architecture svg{position:absolute;width:100%;height:100%;inset:0;pointer-events:none}
+main .architecture .unit{position:relative;border:1px solid var(--edge);border-radius:7px;background:var(--bg);flex-direction:column;gap:4px;min-height:65px;padding:9px 4px;color:var(--ink)}
+main .unit strong{font-weight:600}
+main .unit span{font:12px/1.3 var(--mono);color:var(--low);overflow-wrap:anywhere}
+main .unit.on{border-color:var(--mid)}
+main .unit.hub{background:var(--soft);border-color:var(--green);color:var(--green)}
+main .unit:not(.on){color:var(--low);border-style:dashed}
+main .unit:hover{text-decoration:underline}
+main .archLabel{text-align:center;font:12px var(--mono);color:var(--low)}
+main .lanes{padding:14px 20px 22px;background:var(--bg)}
+main .lane{display:grid;grid-template-columns:100px minmax(0,1fr);gap:16px;align-items:center;border-bottom:1px solid var(--edge);padding:12px 0}
+main .lane .title{font-size:12.5px}
+main .title small{display:block;color:var(--low);font-size:12px}
+main .rail{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));padding:5px 0;align-items:center;gap:5px;background:linear-gradient(transparent calc(50% - .5px),var(--edge) 0 calc(50% + .5px),transparent 0)}
+main .rail button{background:var(--soft);color:var(--green);border:1px solid var(--mid);font:12px/1.45 var(--mono);min-height:42px;padding:4px 6px}
+main .rail button.wait{background:var(--base);border:1px dashed var(--faint);color:var(--low)}
+main .rail button.lock{background:color-mix(in srgb,var(--str) 9%,var(--bg));border-color:var(--str);color:var(--str)}
+main .rail button:hover{text-decoration:underline}
+
+
+@container(max-width:760px){
+ main nav button{font-size:12px;padding-inline:7px}
+ main .drow{grid-template-columns:minmax(0,1fr) minmax(135px,28%) 92px 30px;padding-inline:8px}
+ main .entry{gap:6px}
+}
+@container(max-width:670px){
+ main header{padding:9px 12px;gap:7px}
+ main nav{flex-basis:100%;margin:0}
+ main #gr-chat{padding:10px}
+ main #gr-composer{display:grid;grid-template-columns:15px 1fr auto;gap:5px;padding:7px}
+ main #gr-context{width:fit-content}
+ main #gr-question{grid-column:1/3;font-size:16px}
+ main #gr-defense{grid-area:1/3;justify-self:end}
+ main #gr-prompt{font-size:16px}
+ main #gr-bread{padding:0 9px 7px}
+ main .tail{display:none}
+ main .drow{grid-template-columns:minmax(0,1fr) 33% 0 32px}
+ main .drow .role,main .dhead span:nth-child(3){display:none}
+ main .architecture{padding-inline:8px;column-gap:6%}
+ main .unit span{font-size:11px}
+ main .lanes{padding:10px}
+ main .lane{grid-template-columns:1fr;gap:4px}
+ main .title small{display:inline;margin-left:9px}
+}
+
+
+@container(max-width:490px){
+ main .drow{grid-template-columns:minmax(0,1fr) 32px;padding:0 7px}
+ main .drow .item{grid-column:1;display:flex;align-items:flex-start;flex-direction:column;justify-content:center;padding:5px 2px}
+ main .drow .entry{padding-block:1px}
+ main .drow .filepos{padding-left:calc(30px + var(--level) * 26px);font-size:11.5px}
+ main .dhead span:nth-child(2){display:none}
+ main nav button{padding:5px;font-size:12px}
+ main nav button svg{display:none}
+ main #gr-send{padding-inline:7px}
+ main .architecture{column-gap:5%;row-gap:14px}
+ main .unit strong{font-size:12px}
+ main .rail{gap:2px}
+ main .rail button{font-size:11px;padding:4px 2px}
+}
+
+main{max-width:1380px;margin:auto;--cs:14px}
+main #gr-top{background:var(--bg);position:sticky;top:0;z-index:3}
+main header{gap:13px;padding:12px 21px}
+main #gr-filterbar{padding:7px 16px;border-bottom:1px solid var(--edge)}
+main #gr-kinds{gap:4px}
+main #gr-kinds button{padding:3px 9px;color:var(--low);font-size:12px}
+main #gr-kinds button[aria-pressed=true]{background:var(--soft);color:var(--green);font-weight:600}
+main #gr-filter{max-width:405px;font-size:13px}
+main #gr-top{z-index:3}
+main .stepList{overflow-wrap:anywhere}
+main #gr-cases.pool .values{white-space:pre-line}
+main #gr-bread{overflow-wrap:anywhere}
+main .project select{padding-right:21px}
+main #gr-editor .file button{flex-shrink:0}
+main .brand{font-size:18px}
+main .project{max-width:35%}
+main .project select{max-width:100%;text-overflow:ellipsis}
+main .project option{font-weight:400}
+main .icon{display:inline-flex;align-items:center;justify-content:center;flex:none}
+main .action{border:1px solid var(--edge);padding:5px 9px}
+main .action.on,main .link{color:var(--green)}
+main .action:hover,main .link:hover{background:var(--soft)}
+main button.link{padding:3px 8px;font-size:13px}
+main .padded{padding:15px 20px;color:var(--low)}
+main #gr-context{max-width:38%;overflow-wrap:anywhere}
+main #gr-bread{border-top:1px solid transparent;gap:6px;min-height:41px}
+main #gr-tree .item,main #gr-tree .entry .leaf-label{font-size:14px}
+main #gr-tree .item{min-height:47px}
+main .entry{word-break:break-word}
+main #gr-tree .filepos,main #gr-tree .role{font-size:13px;overflow-wrap:anywhere}
+main #gr-tree .item[aria-pressed=true] .entry,main .dhead{font-weight:600}
+main #gr-tree .drow{grid-template-columns:minmax(0,1fr) 30% 16% 40px}
+main .drow .item{line-height:1.55}
+main #gr-tree .item:hover{background:var(--base)}
+main #gr-map{min-height:445px}
+main #gr-cases.pool{grid-template-columns:repeat(auto-fit,minmax(155px,1fr))}
+main .line .ln{font-size:12px}
+main .line[data-node]{cursor:pointer}
+main .line.hot{background:var(--soft)}
+main .file button{margin-left:auto;color:var(--green);font:12px var(--mono);padding:2px 5px;min-height:24px}
+main .file span:last-child{margin-left:0}
+main #gr-send:not(:disabled):hover,main #gr-copy:hover{background:#074f40;color:white}
+main .strip{overflow-wrap:anywhere}
+main .strip button{color:var(--green);padding:3px 8px}
+main .bar{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+main .status{color:var(--low);font-size:12px}
+main .warn{color:var(--danger)}
+main #gr-level{margin:6px 16px;font-size:13px}
+main .test-list{font-size:13px;overflow-wrap:anywhere}
+main .test-list summary,main button.spec-source{padding:10px 16px;cursor:pointer;text-align:left;border-bottom:1px solid var(--edge)}
+main button.spec-source{display:block;width:100%;font:13px var(--mono)}
+main .test-list summary:hover{background:var(--soft)}
+main .test-list summary strong{font:600 13px var(--mono)}
+main .test-list summary span,main .test-list summary small{margin-left:14px}
+main .test-list details[open] summary{background:var(--base)}
+main button.case-row,main .thread-table :is(.thread-row,.axis){display:grid;align-items:center;padding:8px 18px;gap:12px;width:100%;text-align:left;border-radius:0;border-bottom:1px solid var(--edge);font-size:13px}
+main button.case-row{grid-template-columns:44px 1fr 80px 67px}
+main .case-row .warn{grid-column:2/-1}
+main .case-row.pass span:first-child,main .case-row code{color:var(--green)}
+main .case-row.fail span:first-child{color:var(--danger)}
+main .case-row.skip span:first-child{color:var(--low)}
+main .thread-table :is(.thread-row,.axis){grid-template-columns:132px minmax(150px,26%) 1fr 84px;padding-block:9px}
+main .thread-table .axis,main .thread-table .thread-row code{font:12px var(--mono);color:var(--low)}
+main .thread-table .thread-row .origin{color:var(--ink);overflow-wrap:anywhere}
+main .thread-table .thread-row.worker .origin{color:var(--blue)}
+main .thread-table .worker span:first-child{color:var(--blue)}
+main .ticks{display:flex;justify-content:space-between}
+main .thread-table :is(.axis,.thread-row)>:last-child{text-align:right}
+main .track{position:relative;display:block;height:16px;background:repeating-linear-gradient(to right,var(--edge) 0 1px,transparent 1px 25%),var(--base)}
+main .period{position:absolute;display:block;top:2px;bottom:2px;min-width:2px;border-radius:2px;background:var(--mid)}
+main .worker .period{background:var(--blue)}
+main .strip select{border:1px solid var(--edge);background:var(--bg);padding:4px;max-width:100%;margin-left:auto}
+@container(max-width:800px){
+ main .thread-table :is(.thread-row,.axis){grid-template-columns:1fr 78px;padding:8px 12px;gap:5px}
+ main .thread-table :is(.thread-row,.axis)>:nth-child(2){grid-row:2;grid-column:1/-1}
+ main .thread-table :is(.thread-row,.axis)>:last-child{grid-row:1;grid-column:2}
+ main .track,main .ticks{grid-column:1/-1}
+ main .ticks{font-size:10px}
+ main button.case-row{grid-template-columns:34px 1fr 54px;gap:6px;padding-inline:12px}
+ main button.case-row .status{display:none}
+}
+main #gr-reply{border-bottom:1px solid var(--edge);padding:10px 20px 14px;overflow-wrap:anywhere;line-height:1.7}
+main #gr-reply summary{cursor:pointer;color:var(--low);font-size:13px}
+main #gr-reply p{max-width:75ch;white-space:pre-wrap;margin:5px 0 8px}
+main .stepList{padding:12px;display:grid;gap:4px;align-content:start}
+main .stepList button{justify-content:start;gap:10px;padding:8px;text-align:left;font-size:13px}
+main .stepList button span{font:12px var(--mono);color:var(--low)}
+main .stepList button[aria-pressed=true]{background:var(--soft);color:var(--green)}
+main #gr-links{border-top:1px solid var(--edge);padding:10px 15px}
+main #gr-previous{margin-left:auto}
+main .empty{padding:24px}
+main .empty p{margin:4px 0 14px;color:var(--low)}
+main .flow{padding:16px;display:grid;gap:12px;align-content:start}
+main .flow .bar{gap:10px;align-items:stretch}
+main .flow button{padding:8px 12px;border:1px solid var(--edge);background:var(--bg);justify-content:flex-start;text-align:left;line-height:1.4}
+main .flow button.emphasis{color:var(--green);background:var(--soft);border-color:var(--mid)}
+main .flow .arrow{color:var(--low);align-self:center}
+main .flow .filelink{font:12.5px/1.4 var(--mono)}
+main .flow .bar:nth-child(n+2){border-top:1px solid var(--edge);padding-top:12px}
+main .runButton{color:var(--green);border:1px solid var(--mid);padding:4px 8px}
+main .line mark{line-height:1.52}
+main #gr-actions{border-bottom:1px solid var(--edge);padding:11px 18px;background:var(--base)}
+main #gr-actions button{background:var(--bg)}
+main #gr-actions button:hover{background:var(--soft)}
+main #gr-actions input{flex:none}
+main #gr-chat input:focus-visible{outline:none}
+@container(max-width:960px){
+ main header{gap:7px}main nav{flex-basis:100%;order:3;justify-content:center}
+ main #gr-back{margin-left:auto}main .project{max-width:40%}
+ main nav button{flex:1}
+}
+@container(max-width:670px){
+ main #gr-tree .drow{grid-template-columns:minmax(0,1fr) 33% 0 32px}
+ main .project{max-width:42%}main .brand{font-size:15px}
+ main header{padding:8px 10px}
+ main .action{font-size:12px;padding-inline:6px}
+ main #gr-context{max-width:90%}
+ main #gr-top{position:static}
+ main #gr-chat{padding-block:7px}
+ main #gr-map{min-height:450px}
+ main .line .ln{font-size:11px}
+ main #gr-tree .item{min-height:42px}
+ main #gr-bread{padding-top:5px}
+}
+@container(max-width:490px){
+ main #gr-tree .drow{grid-template-columns:minmax(0,1fr) 30px}
+ main #gr-tree .filepos{font-size:12px}
+ main header{gap:6px}main .brand{gap:2px}
+ main .project{padding-left:4px;max-width:39%}
+ main .action .caption{display:none}
+ main .action{min-width:31px}
+ main nav button{min-height:34px}
+ main .file strong{overflow-wrap:anywhere}
+ main .line{font-size:12.5px}
+}

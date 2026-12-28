@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Glassbox · 探索工作台</title>
+<link rel="icon" href="/glassbox/mark.svg">
+<link rel="stylesheet" href="/studio/style.css">
+<link rel="stylesheet" href="/studio/map.css">
+<link rel="stylesheet" href="/studio/insights.css">
+<link rel="stylesheet" href="/studio/modules.css">
+<link rel="stylesheet" href="/studio/pack/style.css">
+<link rel="stylesheet" href="/studio/live/style.css">
+<link rel="stylesheet" href="/studio/live/atlas.css">
+<script type="module" src="/studio/app.js"></script>
+</head>
+<body>
+<header>
+  <div class="identity"><img width="29" height="29" src="/glassbox/mark.svg" alt="">Glassbox</div>
+  <button id="project" class="project" aria-label="切换项目"><span id="name">打开项目</span><i data-icon="down"></i></button>
+  <nav aria-label="工作台">
+    <button id="features" type="button"><i data-icon="folder"></i>功能目录</button>
+    <button data-view="live" aria-current="page"><i data-icon="browser"></i>运行现场</button>
+    <button id="atlasNav" data-view="atlas" hidden><i data-icon="spark"></i>业务地图</button>
+    <button data-view="trace"><i data-icon="activity"></i>数据流</button>
+    <button data-view="map"><i data-icon="map"></i>关系图谱</button>
+    <button data-view="lab"><i data-icon="flask"></i>对照实验</button>
+    <button data-view="history"><i data-icon="clock"></i>探索记录</button>
+  </nav>
+  <div class="tools">
+    <button id="open" title="打开本地项目" aria-label="打开本地项目"><i data-icon="folder"></i><span>打开项目</span></button>
+    <button id="save" class="primary" title="保存探索" aria-label="保存探索"><i data-icon="save"></i><span>保存</span></button>
+    <button id="help" class="square" title="工作台帮助" aria-label="工作台帮助"><i data-icon="help" data-size="20"></i></button>
+  </div>
+</header>
+<main>
+  <div id="desk">
+    <div class="context">
+      <div class="indicator"><i data-icon="activity"></i>操作</div>
+      <select aria-label="切换操作记录" id="runs"></select>
+      <button id="compare" title="比较两次操作" aria-label="比较两次操作"><i data-icon="swap"></i><span>比较</span></button>
+      <div class="push"></div>
+      <button id="watchAction" aria-pressed="false" title="看看点一次工作台按钮时，哪些代码更新了画面">观察工作台</button>
+      <span id="revision"></span>
+    </div>
+    <div id="exploring" hidden>
+      <button id="showAtlas" data-view="atlas" title="查看业务地图"><b id="exploreMode">由你操作</b><span id="exploreText" role="status"></span></button>
+      <button id="toggleExplore">开始探索</button>
+    </div>
+    <section id="live" class="page">
+      <div id="stage">
+        <div class="chrome">
+          <span class="lights" aria-hidden="true"></span>
+          <div class="push"></div>
+          <span id="liveName"></span>
+          <div class="push"></div>
+          <button id="pickChange" hidden aria-pressed="false" title="从作品里点选，查看这次更新的代码">点选变化</button>
+          <button id="refresh" class="square" title="刷新作品" aria-label="刷新作品"><i data-icon="redo"></i></button>
+          <button id="expand" class="square" title="放大作品" aria-label="放大作品"><i data-icon="expand"></i></button>
+        </div>
+        <div id="projectArea"></div>
+      </div>
+      <div class="flow">
+        <div class="bar">
+          <h2>执行路径</h2><span id="count"></span>
+          <button id="switchChain" hidden>全部步骤</button>
+          <div class="push"></div>
+          <button class="square" id="prev" aria-label="上一步" title="上一步"><i data-icon="prev"></i></button>
+          <button class="square" id="play" aria-label="播放步骤" title="播放步骤"><i data-icon="play"></i></button>
+          <button class="square" id="next" aria-label="下一步" title="下一步"><i data-icon="next"></i></button>
+          <select id="speed" aria-label="播放速度"><option value="2100">0.5×</option><option value="1050" selected>1×</option><option value="525">2×</option></select>
+        </div>
+        <div id="liveRail" hidden></div>
+        <div id="path"></div>
+      </div>
+    </section>
+    <section id="map" class="page paper" hidden></section>
+    <section id="atlas" class="page" hidden></section>
+    <section id="trace" class="page paper" hidden></section>
+    <section id="lab" class="page paper" hidden></section>
+    <section id="history" class="page paper" hidden></section>
+  </div>
+  <aside>
+    <div class="modes">
+      <button data-mode="inspect" aria-pressed="true"><i data-icon="inspect"></i>步骤详情</button>
+      <button data-mode="chat" aria-pressed="false"><i data-icon="spark"></i>追问</button>
+      <div class="push"></div>
+      <button id="source" class="square" title="浏览项目源码" aria-label="浏览项目源码"><i data-icon="code"></i></button>
+    </div>
+    <div id="inspect"></div>
+    <div id="chat" hidden></div>
+    <form id="form">
+      <div class="composer">
+        <textarea rows="2" id="question" placeholder="关于这一步，你想了解什么？" aria-label="提问" maxlength="500" required></textarea>
+        <div class="bar">
+          <span id="topic"></span><div class="push"></div>
+          <button id="cancel" type="button" hidden>停止</button>
+          <button id="ask" class="primary square" aria-label="发送问题" title="发送问题"><i data-icon="upArrow"></i></button>
+        </div>
+      </div>
+      <div class="notice" id="notice">由 Codex 分析相关源码和记录</div>
+    </form>
+  </aside>
+</main>
+<dialog id="modal"><div class="bar"><h2 id="modalTitle"></h2><div class="push"></div><button class="square" id="dismiss" aria-label="关闭"><i data-icon="close"></i></button></div>
+<div id="content"></div></dialog>
+<input id="dir" type="file" webkitdirectory multiple hidden>
+<input id="packInput" type="file" accept=".json" hidden>
+<div role="status" id="toast" hidden></div>
+</body></html>

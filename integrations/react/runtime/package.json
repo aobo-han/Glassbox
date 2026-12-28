@@ -1,0 +1,12 @@
+{
+  "name": "glassbox-react-reference",
+  "version": "1.0.0",
+  "private": true,
+  "dependencies": {
+    "axios": "0.26.0",
+    "react": "18.0.0",
+    "react-dom": "18.0.0",
+    "react-is": "16.13.1",
+    "styled-components": "5.3.3"
+  }
+}

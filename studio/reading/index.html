@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>拾页 · 阅读计划</title>
+<link rel="stylesheet" href="page.css">
+<main>
+  <header><b>拾页</b> 私人书房</header>
+  <div class="library" aria-hidden="true">
+    <div class="book desert">旷野来信<i></i></div>
+    <div class="book ocean">漫游潮汐<i></i></div>
+    <div class="book moon">月亮图志<i></i></div>
+  </div>
+  <section>
+    <h1>今天读了几页？</h1>
+    <form>
+      <label>在读<select id="book" aria-label="在读书目">
+        <option value="tide">漫游潮汐</option>
+        <option value="letter">旷野来信</option>
+        <option value="moon">月亮图志</option>
+      </select></label>
+      <label>新增页数<input type="number" value="24" min="1" max="999" id="pages" required></label>
+      <button>记下进度</button>
+    </form>
+    <progress max="100" value="0"></progress>
+    <output aria-live="polite"></output>
+  </section>
+</main>
+<script type="module" src="main.js"></script>
+</html>

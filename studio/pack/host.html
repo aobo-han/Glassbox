@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glassbox · 隔离应用</title>
+<body><script>
+'use strict';
+function receive(event){
+  if(window.origin!=='null'||event.origin!==location.origin||event.source!==parent||
+    event.data?.type!=='framework-copy'||!event.ports[0])return;
+  removeEventListener('message',receive);
+  const boot=document.createElement('script');
+  boot.payload={...event.data.input,port:event.ports[0]};
+  boot.textContent='('+event.data.code+')(document.currentScript.payload)';
+  document.body.append(boot);
+}
+if(self!==parent)addEventListener('message',receive);
+</script></body></html>

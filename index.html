@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f6f7f3">
+<title>漫屿 · 旅行手记 | Glassbox</title>
+<link rel="icon" href="/glassbox/mark.svg">
+<link rel="stylesheet" href="/web/style.css">
+<link rel="stylesheet" href="/glassbox/style.css">
+<script type="module" src="/main.js"></script>
+</head>
+<body>
+<div class="stage"><main id="site" aria-label="漫屿旅行手记">
+  <div id="cover">
+    <div class="wordmark">
+      <svg viewBox="0 0 48 45" width="43" height="40" aria-hidden="true"><circle cx="34" cy="9" r="6.5" fill="#f68e4b"/><path d="M3 32 23 3l-1 25zm24-15 17 15-17-4zM3 36q8-5 19-1t22-1q-5 8-20 7T3 36" fill="currentColor"/></svg>
+      漫屿 <span>ManYu</span>
+    </div>
+    <div class="byline"><i data-icon="pin" data-size="19"></i> 青屿湾 · 望海灯塔</div>
+  </div>
+  <div id="paper">
+    <div id="content">
+      <form id="login" autocomplete="off" novalidate>
+        <h1>欢迎回来</h1>
+        <p class="sub">登录漫屿，继续你的旅行手记。</p>
+        <label for="account">账号</label>
+        <div class="field"><i data-icon="user" data-size="19"></i><input type="text" id="account" name="account" value="linxia" placeholder="输入演示账号" maxlength="32" autocomplete="off" spellcheck="false"></div>
+        <label for="passcode">口令</label>
+        <div class="field"><i data-icon="lock" data-size="19"></i><input type="password" name="passcode" id="passcode" value="sail2026" placeholder="输入演示口令" autocomplete="new-password" maxlength="64"><button type="button" id="togglePass" aria-label="显示口令"><i data-icon="eye" data-size="19"></i></button></div>
+        <div id="error" role="alert" hidden></div>
+        <button class="primary" id="signIn" type="submit">登录 <i data-icon="arrow" data-size="19"></i></button>
+        <div class="examples"><span>仅供体验 · 已填入示例</span><button type="button" id="wrong">换成错误口令</button></div>
+      </form>
+      <article id="journal" hidden>
+        <div class="signed"><i data-icon="check" data-size="15"></i> 已登录 · <span id="nickname"></span></div>
+        <h1>我的旅行手记</h1>
+        <div class="entry">
+          <div class="date">06.18　 /　青屿湾</div>
+          <h2>在灯塔边等一场日落</h2>
+          <p>沿着海岸走到小径尽头，风里全是松树的味道。太阳快落山的时候，远处的白帆也慢了下来。</p>
+        </div>
+        <button id="logout"><i data-icon="back"></i> 退出登录</button>
+      </article>
+    </div>
+  </div>
+</main></div>
+<aside id="dock" aria-label="Glassbox 登录回放">
+  <div id="resize" role="separator" tabindex="0" aria-label="拖动调整面板宽度，双击复位" aria-orientation="vertical" title="拖动调整宽度 · 双击恢复默认"><span></span></div>
+  <div class="dockIn">
+    <div class="bar">
+      <button class="brand" id="brand" title="收起 Glassbox" aria-label="收起 Glassbox"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true"><path d="M12 2 22 7.5v9L12 22 2 16.5v-9L12 2Zm0 20V13L2 7.5M12 13l10-5.5M7 5l10 5.5"/></svg><span>Glassbox</span></button>
+      <div class="flex"></div>
+      <button id="return" hidden><i data-icon="back" data-size="14"></i> 回到现场</button>
+      <button id="about" title="使用说明" aria-label="使用说明"><i data-icon="help" data-size="17"></i></button>
+      <button id="fold" title="收起侧栏" aria-label="收起侧栏"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16m-7-11 3 3-3 3"/></svg></button>
+    </div>
+    <div id="surface">
+      <div class="transport">
+        <div id="idle"><span class="dot"></span><span id="callout">等待登录</span></div>
+        <div id="history" hidden><i data-icon="clock"></i><select id="sessions" aria-label="切换登录记录"></select><i data-icon="down" data-size="13"></i></div>
+      <span id="duration"></span>
+        <div class="flex"></div>
+        <div class="tools" hidden>
+        <button id="prev" title="上一步" aria-label="上一步"><i data-icon="prev"></i></button>
+        <button id="play" title="慢放这次登录" aria-label="慢放这次登录"><i data-icon="play"></i></button>
+        <button id="next" title="下一步" aria-label="下一步"><i data-icon="next"></i></button>
+        <button id="speed" title="切换慢放速度">1×</button>
+        
+      </div>
+      <button id="demo"><i data-icon="play" data-size="13"></i> 登录并慢放</button>
+      
+      </div>
+      <div id="welcome"><strong>观察一次登录</strong><p>直接登录，或点「登录并慢放」。沿着时间轴，你能看到页面发出了什么，服务器又回了什么。</p></div>
+      <div id="inspector" hidden>
+        <div id="rail"><div id="progress"><div id="fill"></div><span id="head"></span></div><div id="ticks"></div>
+        <input type="range" min="0" max="1" value="0" step="1" id="cursor" aria-label="拖动回看登录步骤">
+      </div>
+      
+        <div class="stepbar">
+          <label id="which"><select id="stepSelect" aria-label="选择执行步骤"></select><i data-icon="down" data-size="14"></i></label>
+          <span id="position"></span><div class="flex"></div>
+          <button id="exploreToggle" aria-expanded="false" aria-controls="explore">追问与实验</button>
+        </div>
+        <div id="annotation" aria-live="polite"></div>
+      </div>
+      <section id="explore" aria-label="追问与实验" hidden>
+        <form id="askForm">
+          <label for="question" id="scope"></label>
+          <textarea id="question" rows="2" maxlength="360" required placeholder="这次登录，哪一步让你好奇？"></textarea>
+          <div class="actions">
+            <small>由 Codex 分析，请勿输入账号或口令。</small>
+            <button id="ask" type="submit" class="primaryAction">提问</button>
+          </div>
+        </form>
+        <div id="working" hidden><span id="waiting" role="status"></span><button id="abort">停止</button></div>
+        <p id="askError" role="alert" hidden></p>
+        <div id="research" hidden>
+          <p id="asked"></p>
+          <p id="answer"></p>
+          <div class="actions" id="evidenceHeading"><small id="refCount"></small><button id="seePrediction">查看实验预测 ↓</button></div>
+          <div id="references"></div>
+          <details id="how" hidden><summary>查看查证过程</summary><ol></ol></details>
+          <div id="proposal" hidden>
+            <strong id="change"></strong>
+            <p id="prediction"></p><p id="refute"></p>
+            <div class="actions"><small>仅用隔离副本，不会再次登录。</small><button id="runExperiment" class="primaryAction">运行对照</button></div>
+          </div>
+          <section id="outcome" hidden>
+            <strong id="verdict" role="status"></strong>
+            <p id="reason"></p>
+            <table id="comparison"><thead><tr><th>比较项</th><th>基准副本</th><th>改动副本</th></tr></thead><tbody></tbody></table>
+            <details><summary>对照两条实验路径</summary><div id="routes"></div></details>
+          </section>
+        </div>
+        <details id="manualBox">
+          <summary>自己设计对照</summary>
+          <form id="manualForm">
+            <label>改变哪一项<select id="variable"><option value="passcode">演示口令</option><option value="account">演示账号</option></select></label>
+            <label>改为<select id="to"></select></label>
+            <label>观察什么<select id="metric"><option value="opened">打开手记</option><option value="sent">发出请求</option><option value="lookup">查询账号</option><option value="session">创建会话</option></select></label>
+            <label>你的预测<select id="expected" required><option value="">请选择</option><option value="true">会发生</option><option value="false">不会发生</option></select></label>
+            <button type="submit" id="planManual">先看方案</button>
+          </form>
+        </details>
+        <div class="actions record"><small>本次操作 · 脱敏记录</small><a id="downloadRecord" download>导出证据 ↓</a></div>
+      </section>
+      <section id="source">
+        <div class="head"><i data-icon="code" data-size="16"></i>
+          <button id="file" title="展开整个文件"></button>
+          <button id="locate" title="定位当前行" hidden></button>
+          <div class="flex"></div>
+          <button id="wrap" aria-pressed="true" aria-label="自动换行" title="关闭自动换行"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h17M3 18h5M3 11h14a3.5 3.5 0 1 1 0 7h-5m3-3-3 3 3 3"/></svg></button>
+          <button id="showFile" title="放大阅读" aria-label="放大阅读"><i data-icon="expand" data-size="16"></i></button>
+        </div>
+        <div id="code" role="region" aria-label="完整源码，滚动查看上下文" tabindex="0"></div>
+        <div id="editorInfo"><span id="env">源码预览</span><span id="size"></span><div class="flex"></div><span id="follow">滚动查看全文</span></div>
+      </section>
+      <section id="data" hidden>
+        <div class="head">
+          <button id="dataToggle" aria-expanded="true" aria-controls="detail"><i data-icon="down" data-size="15"></i>运行数据</button>
+          <div class="flex"></div><button id="pair" hidden></button>
+        </div>
+        <div id="detail">
+          <div id="pathway" aria-label="当前数据去向">
+            <span class="station" data-point="browser"><i data-icon="browser"></i>浏览器</span>
+            <div class="transfer" id="http"><b></b></div>
+            <span class="station" data-point="server"><i data-icon="host"></i>后端</span>
+            <div class="transfer" id="sql"><b></b></div>
+            <span class="station" data-point="db"><i data-icon="database"></i>数据库</span>
+          </div>
+          
+          <div id="flow"></div><div id="facts"></div><div id="handoff"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</aside>
+<dialog id="viewer"><div class="head"><strong id="filename"></strong><div class="flex"></div><button data-close aria-label="关闭"><i data-icon="close"></i></button></div><div id="listing"></div></dialog>
+<dialog id="help"><div class="head"><strong>回看一次登录</strong><div class="flex"></div><button data-close aria-label="关闭"><i data-icon="close"></i></button></div>
+  <ol>
+    <li>点击网页的<strong>登录</strong>，或点侧栏的<strong>登录并慢放</strong>。演示账号 <code>linxia</code>，口令 <code>sail2026</code>，请勿填入真实凭据。</li>
+    <li>拖动滑块、点击步骤，或在时间轴上按 ← →。亮起的图标表示这一步在哪里发生，箭头表示数据去向。滚动源码区读前后文，点行号回到当前行。</li>
+    <li>想看数据怎么跨过网络？从<strong>发送请求</strong>跳到<strong>后端接收</strong>，比较两端的字段。口令和会话凭证始终在记录中隐藏。</li>
+    <li>退出后选择<strong>换成错误口令</strong>再登录，或清空一栏。用顶部记录菜单比较实际走过的路径。</li>
+    <li>选中一步，打开<strong>追问与实验</strong>。提问会交给 Codex 结合示例源码和脱敏记录分析。点引用可回看原始步骤，点「运行对照」才会在隔离副本里验证预测。也可自己设计对照，无需模型。</li>
+    <li>拖动侧栏左边缘调宽，双击复位。收起「运行数据」可以多看几段代码；宽行可切换自动换行或横向滚动。</li>
+  </ol>
+  <p>只记录接入的关键语句，按步骤等距慢放。回看不会重复提交或撤销会话。页面保留最近 8 条，刷新后清空；本机服务临时保留最多 16 条关联记录，关闭服务即清空。导出包含问题和实验，请勿输入个人信息。</p>
+</dialog>
+</body></html>

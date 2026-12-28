@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<title>剧场寄存处</title>
+<style>
+  body { margin: 14px; color: #26392f; font: 15px/1.5 system-ui; }
+  button { font: inherit; padding: 8px 12px; }
+  .bins { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+  #rack { padding: 10px; }
+  #rack.closed { background: #f9efcf; }
+</style>
+<button id="settle">核对取件</button> <button id="next">下一位</button>
+<section class="bins">
+  <button id="coat">待取</button>
+  <button id="bag">待取</button>
+  <button id="case">待取</button>
+  <button id="sample">已领取</button>
+</section>
+<section id="rack"><span id="badge">衣帽区</span> · <b id="count">0</b></section>
+<p>打开详情次数 <output id="opens">0</output></p>
+<script type="module" src="desk.js"></script>
+</html>

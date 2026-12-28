@@ -1,0 +1,15 @@
+/.workbench/
+/archive/
+/README.research.md
+/reports/*
+!/reports/.gitkeep
+/dist/
+node_modules/
+__pycache__/
+*.pyc
+.env
+.env.*
+*.log
+*.local
+.DS_Store
+Thumbs.db

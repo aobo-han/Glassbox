@@ -1,0 +1,7 @@
+{
+  "name": "glassbox-synthetic-rule-control-api",
+  "private": true,
+  "main": "server.cjs",
+  "scripts": {"start": "node server.cjs"},
+  "dependencies": {"express": "^4.21.2", "pg": "^8.13.1"}
+}

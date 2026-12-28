@@ -1,0 +1,10 @@
+.gb-self{max-width:850px;margin:auto;padding:clamp(16px,3vw,32px);overflow-wrap:anywhere}
+.gb-self .self-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:10px;margin:14px 0}
+.gb-self [data-self-action]{justify-content:flex-start;align-items:baseline;padding:12px;text-align:left;gap:10px}
+.gb-self [data-self-action] svg{align-self:flex-start;margin-top:3px}
+.gb-self [data-self-action] small{display:block;margin-top:3px}
+.gb-self [data-self-action][aria-current=true]{border-color:var(--accent);background:var(--mint)}
+.gb-self [data-self-summary]{font-size:16px;color:var(--ink);font-weight:600;white-space:pre-line}
+.gb-self [data-self-step]{padding-top:14px;margin-top:15px;border-top:1px solid var(--line)}
+.gb-self .bar{justify-content:space-between;flex-wrap:wrap;gap:4px 12px;color:var(--accent)}
+.gb-self dl{margin-top:8px}

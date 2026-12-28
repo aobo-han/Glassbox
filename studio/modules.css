@@ -1,0 +1,35 @@
+#map .gm-tabs{display:inline-flex;gap:4px;background:#f1f5f3;padding:4px;border-radius:10px;margin-bottom:20px}
+#map .gm-tabs button{font-size:13px;min-height:30px;padding:4px 12px}
+#map .gm-tabs button[aria-pressed=true]{background:white;box-shadow:0 1px 4px #14282218;color:var(--accent)}
+#modules .dep-top,#modules .dep-hits{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#modules .dep-top{justify-content:space-between;margin-bottom:12px}
+#modules .dep-top select{font-family:var(--mono);min-width:34%}
+#modules .dep-graph{padding:18px 15px}
+#modules .dep-labels{display:flex;justify-content:space-between;font-size:13px;font-weight:600;color:var(--muted);margin-bottom:18px}
+#modules .dep-labels span{width:27%;text-align:center}
+#modules .dep-tree{display:grid;grid-template-columns:27% 9% 28% 9% 27%;align-items:center}
+#modules .dep-tree>svg{height:var(--height);width:100%}
+#modules .dep-tree path{stroke:#68877b;stroke-width:1.4;stroke-dasharray:4 3;fill:none;vector-effect:non-scaling-stroke}
+#modules .dep-set{display:flex;flex-direction:column;align-items:center;gap:9px}
+#modules .module-file{height:56px;width:100%;background:white;border-color:var(--line);justify-content:flex-start;font-size:13px;text-align:left;padding:7px 10px}
+#modules .module-file[aria-pressed=true]{background:var(--accent);color:white}
+#modules .module-file[aria-pressed=true] small{color:#e7fff6}
+#modules .module-file[aria-pressed=true] svg{color:#cbefdf}
+#modules .module-file[aria-pressed=true]:hover{background:#135d4d}
+#modules .dep-top button{border-color:var(--line)}
+#modules .module-file:hover,#modules .dep-hits button:hover{border-color:var(--accent)}
+#modules .module-file span,#modules .dep-source code{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#modules .module-file small{display:block;font-size:11px}
+#modules .dep-source{justify-content:flex-start;gap:14px;width:100%;border-bottom:1px solid var(--line);border-radius:0;padding:12px 4px;text-align:left}
+#modules .dep-source code{font:13px var(--mono);flex:1}
+#modules .dep-source b{font-size:13px;max-width:50%;color:var(--accent);overflow-wrap:anywhere}
+#modules .dep-hits button{border:1px solid var(--line);font-size:13px}
+@container(width<630px){
+  #modules .module-file svg{display:none}
+  #modules .module-file{padding:4px;font-size:12px}
+  #modules .dep-graph{padding:10px 6px}
+  #modules .dep-tree{grid-template-columns:30% 5% 30% 5% 30%}
+  #modules .dep-labels{font-size:11px}
+  #modules .dep-source{flex-wrap:wrap;gap:4px}
+  #modules .dep-source b{max-width:100%;width:100%}
+}

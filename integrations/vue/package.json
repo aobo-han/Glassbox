@@ -1,0 +1,8 @@
+{
+  "dependencies": {
+    "@vue/compiler-sfc": "3.5.25",
+    "esbuild": "0.25.12",
+    "vue": "3.5.25",
+    "vuex": "4.1.0"
+  }
+}

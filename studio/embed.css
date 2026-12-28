@@ -1,0 +1,31 @@
+#dock,#fold,#brand,.resizer,#grip,body>button{display:none!important}
+#resumeLive{position:absolute;right:10px;top:8px;padding:5px 11px;background:#145e55;color:white;font-size:12px;border-radius:7px;z-index:2}
+body #paper .snapshot{padding-top:37px}
+html,body,.stage,#site{height:100%;min-height:0;width:100%}
+.stage{flex:1 0 100%}
+body #site{display:grid;grid-template-columns:41% 59%}
+body #cover{display:block;height:auto;background-position:40% 54%}
+body #paper #content{width:min(80%,346px);padding:14px 0}
+body #cover .wordmark{font-size:21px;top:19px;left:20px}
+body #cover .wordmark span{display:none}
+body #cover .byline{font-size:12px;left:14px}
+body #paper #login h1{font-size:25px}
+body #paper .sub{margin:5px 0 15px;font-size:13px}
+body #paper label{font-size:13px;margin:12px 0 6px}
+body #paper .primary{height:42px;font-size:15px;margin-top:17px}
+body #paper .field{height:41px;border-radius:7px}
+body #paper .field input{font-size:14px}
+body #paper .examples,body #paper .examples button{font-size:12px}
+body #paper .examples{margin-top:10px}
+@media(max-width:530px){
+ body #site{display:flex;flex-direction:column}
+ body #cover{flex:0 0 84px;background-position:40% 42%}
+ body #cover .wordmark{background:#fffef5e8;border-radius:8px;padding:1px 9px 1px 4px;top:14px;left:14px;font-size:17px}
+ body #paper .sub,body #cover .byline{display:none}
+ body #paper #content{width:88%}
+ body #paper #login h1{font-size:21px}
+ body #paper label{margin:7px 0 4px}
+ body #paper .field{height:36px}
+ body #paper .primary{margin-top:12px;height:36px}
+}
+@media(max-height:370px){body #paper .sub{display:none}}

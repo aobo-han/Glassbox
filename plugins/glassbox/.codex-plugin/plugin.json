@@ -1,6 +1,6 @@
 {
   "name": "glassbox",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "从页面现象或一组输入定位源码，制定验证计划，接着上次的探索继续读代码。",
   "author": { "name": "Glassbox" },
   "repository": "https://github.com/aobo-han/Glassbox",
@@ -21,7 +21,7 @@
     "logo": "./assets/mark.svg",
     "defaultPrompt": [
       "列出这个项目能探索的功能，标出各自的入口文件和行号。",
-      "用一组输入讲解这段代码，指出关键判断，再给出验证计划，先不要运行。",
+      "根据我问的现象设计对照实验，列出可改变的条件和源码依据，先不要运行。",
       "继续这个项目最近保存的探索，先告诉我哪些证据仍适用于当前代码。"
     ]
   }

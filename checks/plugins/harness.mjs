@@ -34,12 +34,16 @@ try {
   const script = join(skill.resourceBase.path, 'scripts/explore.mjs');
   assert.equal(script, join(installed, 'scripts/explore.mjs'));
   assert.ok(renderSkillContent(skill).includes(JSON.stringify(script)));
-  const { answer } = JSON.parse(execFileSync(process.execPath, [script], {
+  const explore = request => JSON.parse(execFileSync(process.execPath, [script], {
     cwd, encoding: 'utf8', windowsHide: true, timeout: 20000,
-    input: JSON.stringify({ action: 'ask', question: '我的书签怎么刷新就没了？' }),
+    input: JSON.stringify(request),
     env: { ...process.env, GLASSBOX_EXPLORATIONS_DIR: join(temp.path, 'history') },
   }));
+  const { answer } = explore({ action: 'ask', question: '我的书签怎么刷新就没了？' });
   assert.match(answer.text, /localStorage/);
+  const { plan } = explore({ action: 'plan', id: answer.featureId });
+  assert.equal(plan.experiments[0].key, 'star');
+  assert.match(renderSkillContent(skill), /experiment.*planId/);
   assert.ok(answer.sites.some(site => site.file === 'mark.js' && site.line === 1));
   await fiber.dispose();
   assert.equal(await ctx.skills.get('glassbox', { cwd }), undefined);

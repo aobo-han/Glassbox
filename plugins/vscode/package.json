@@ -3,7 +3,7 @@
   "type": "module",
   "displayName": "Glassbox · 功能探索",
   "description": "从功能目录找到相关代码，追踪调用与共用位置，比较两次输入的实测结果，下次接着查。",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "aobo-han",
   "license": "MIT",
   "repository": {"type":"git","url":"https://github.com/aobo-han/Glassbox.git","directory":"plugins/vscode"},

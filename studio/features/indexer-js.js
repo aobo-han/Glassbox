@@ -12,6 +12,11 @@ const verb=new Map(Object.entries({click:'点击',submit:'提交',change:'切换
 const role={storage:'本地读写',request:'请求与数据',render:'更新页面',function:'处理逻辑'};
 const testFile=file=>/(^|\/)(?:checks|tests?|__tests__)\//i.test(file)||/\.(?:test|spec)\.[cm]?js$/i.test(file);
 
+// Optional question index. Keep a few decision sites, never AST nodes or a
+// copy of the function. A shared helper can belong to more than one action.
+const decisions=new WeakMap();
+export const decisionInfo=f=>decisions.get(f);
+
 // Read plain text only, including labels after an icon. Local HTML and static
 // templates take precedence over unrelated pages that happen to reuse an id.
 function controls(sources){
@@ -98,7 +103,7 @@ function* scripts(sources){
   }
 }
 
-function analyze({file,text,offset},names,sources){
+function analyze({file,text,offset},names,sources,questions){
   let tree;
   for(const sourceType of ['module','script']){
     try{tree=parse(text,{ecmaVersion:'latest',locations:true,sourceType});break}catch{}
@@ -139,6 +144,30 @@ function analyze({file,text,offset},names,sources){
   function visit(node,parent,scope){
     if(!node?.type)return;
     const {type}=node;
+    if(questions&&scope.item){
+      const test=node.test||node.discriminant;
+      const clamp=type==='CallExpression'&&node.callee.object?.name==='Math'&&['min','max'].includes(prop(node.callee));
+      if((test||clamp)&&(scope.decisions?.length||0)<12){
+        const expr=test||node;
+        const bound=clamp||['<','<=','>','>='].includes(expr.operator);
+        let label=clamp?'Math.'+prop(node.callee)+'()':node.discriminant?'switch 判断':
+          type==='ConditionalExpression'?'条件表达式':type==='IfStatement'?'if 判断':'循环条件';
+        if(bound&&!clamp&&expr.left.type==='Identifier'&&
+          (expr.right.type==='Identifier'||typeof expr.right.value==='number')){
+          label+=' · '+expr.left.name.slice(0,40)+' '+expr.operator+' '+(expr.right.name?.slice(0,40)??expr.right.value);
+        }
+        (scope.decisions??=[]).push({file,line:offset+expr.loc.start.line,column:expr.loc.start.column,label,bound});
+      }
+      // Only infer the sign of a literal step; x += delta can go either way.
+      if(parent?.type!=='ForStatement'&&(type==='UpdateExpression'||type==='AssignmentExpression')){
+        let op=node.operator;
+        if(op==='='&&node.left.type==='Identifier'&&node.right.left?.name===node.left.name&&
+          typeof node.right.right?.value==='number'&&node.right.right.value>0)op=node.right.operator+'=';
+        else if(type==='AssignmentExpression'&&!(typeof node.right.value==='number'&&node.right.value>0))op='';
+        if(op==='++'||op==='+=')scope.signs=(scope.signs||0)|1;
+        if(op==='--'||op==='-=')scope.signs=(scope.signs||0)|2;
+      }
+    }
     if(type==='BlockStatement'&&scope.item){
       for(const child of node.body){
         visit(child,node,scope);
@@ -287,7 +316,7 @@ export function javascript(sources,links){
   const names=controls(sources),counts=new Map();
   for(const script of scripts(sources)){
     let root;
-    try{root=analyze(script,names,sources)}catch{continue} // Deep/unparseable input stays available as source.
+    try{root=analyze(script,names,sources,!!links)}catch{continue} // Deep/unparseable input stays available as source.
     if(!root)continue;
     roots.push(root);files.set(root.file,root);
     for(const fn of root.defs)symbols.push(fn.item);
@@ -428,8 +457,18 @@ export function javascript(sources,links){
     const files=new Set([first.file,...Array.from(items.values()).flat().map(site=>site.file)]);
     ranks.set(id,rank*100-Math.min(files.size,16));
     const category=rank<=1?'action':rank===2?'api':'event';
-    features.push({id,name,category,entry:first.file+':'+first.focus+' · '+event,runIds:[],
-      groups:[{name:'操作入口',items:at},...Array.from(items,([name,items])=>({name,items}))]});
+    const feature={id,name,category,entry:first.file+':'+first.focus+' · '+event,runIds:[],
+      groups:[{name:'操作入口',items:at},...Array.from(items,([name,items])=>({name,items}))]};
+    features.push(feature);
+    if(links){
+      const conditions=[];
+      let signs=0;
+      for(const fn of seen){
+        signs|=fn.signs||0;
+        if(fn.decisions&&conditions.length<12)conditions.push(...fn.decisions.slice(0,12-conditions.length));
+      }
+      if(signs||conditions.length)decisions.set(feature,{conditions,direction:signs===1?1:signs===2?-1:0});
+    }
   }
   const menu=roots.filter(root=>!production||!testFile(root.file));
   for(const root of menu)root.handlers=root.handlers.flatMap(h=>factory(h)||h);

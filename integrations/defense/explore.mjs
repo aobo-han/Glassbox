@@ -7,7 +7,7 @@ import {listExplorations,loadExploration,saveExploration,verificationPlan,verify
 const fields={
   features:['query','offset'], history:['query','offset'], load:['key'],
   ask:['question','id','position','key'], save:['question','id','position','version'],
-  plan:['id'], verify:['id','version','planId','confirmed','inputs','prediction','save','question']
+  plan:['id','experiment'], verify:['id','version','planId','confirmed','inputs','prediction','save','question','experiment']
 };
 async function request(){
   const chunks=[];
@@ -64,8 +64,10 @@ async function explore(root,ex,m){
     if(m.id||m.position)throw Error('追问记录时请勿另选入口或位置。');
     // Node and native reports can contain evidence that a static source
     // answer cannot express (e.g. exit status and actual program output).
-    return {question:record.question,result:record.result,
-      answer:ex.answer(m.question,record.id,record.questionPosition,record.result)};
+    const answer=ex.answer(m.question,record.id,record.questionPosition,record.result);
+    if(answer.kind!=='flow'&&(answer.featureId!==record.id||
+        !answer.featureId&&answer.sites.some(site=>site.featureId)))return {answer};
+    return {question:record.question,result:record.result,answer};
   }
   if(m.action==='ask'||m.action==='save'){
     let position;
@@ -85,7 +87,7 @@ async function explore(root,ex,m){
     const record=saveExploration(root,ex,{id:selected,question:m.question,questionPosition:position,...position});
     return {answer,record};
   }
-  const plan=verificationPlan(ex,m.id);
+  const plan=verificationPlan(ex,m.id,false,m.experiment);
   // A correlation ID, not an authorization secret. The host must obtain consent.
   const planId=createHash('sha256').update(JSON.stringify([root,version,m.id,plan])).digest('hex');
   if(m.action==='plan')return {plan,planId};
@@ -97,7 +99,7 @@ async function explore(root,ex,m){
     const selected=ex.answer(m.question,m.id).featureId;
     if(selected&&selected!==m.id)throw Error('问题指向另一入口，请重新核对验证计划。');
   }
-  const result=await verifyProject(root,ex,{id:m.id,prediction:m.prediction,inputs:m.inputs});
+  const result=await verifyProject(root,ex,{id:m.id,prediction:m.prediction,inputs:m.inputs,experiment:m.experiment});
   if(!m.save)return {result};
   try{
     return {result,record:saveExploration(root,ex,{id:m.id,question:m.question,result})};

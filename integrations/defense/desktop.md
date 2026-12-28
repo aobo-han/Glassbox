@@ -17,9 +17,14 @@ description: 从页面现象、文件或输入定位当前项目的功能和源�
 
 ## 验证预测
 
+先按问题选择实验。默认 plan 不会执行项目。查看 plan.experiments，没有合适的实验时说明缺少什么证据，不编造实验。
+
+- 追查点击后刷新为何仍然显示或丢失：选择对应存储键的 reload 项。若有多个可能的键，先列出各自的写入位置让用户选。用 plan 带功能 id 和 `experiment`（该项 id）重新查看对照计划。确认时说明四次隔离点击和刷新只在实验副本移除指定键。verify 必须带相同 experiment 及这份新计划的 planId。根据 result.experiment.verdict 区分可见差异、未见差异、证据不足。不要把存储项数变化当成页面差异。
+- 追查 C/C++ 判断：结合问题选 boundary 项，展示条件、位置和两组建议输入，可让用户调整。将确认的值作为 inputs 传给普通 native 验证，不传 experiment。输入在程序中可能被转换，核对实际计数、输出与退出码。
+
 1. 用 `{"action":"plan","id":"选定的入口 ID"}` 查看 plan.description。kind 为 none 就停止。先解释运行范围、可能的副作用和预测；node 在原工程运行测试，browser 会用本机构建工具和浏览器，native 会编译并运行程序。临时副本不是安全沙箱。
 2. **仅当用户明确确认本次计划且信任该工程**，才能用 verify 并带原 id、version、planId、`"confirmed":true` 和 prediction。native 另传 inputs 两个标准输入字符串，prediction 取 same 或 change；其他用一句预测。只有用户还要求保存时才加 `"save":true`。没有确认、计划变化或执行失败时停止，不自动重试。
-3. 保存实测时一并传原问题 question。若有 saveError，说明已执行但未保存，仍应展示实测，禁止因此重跑。追问时从 result 核对实际输出、退出码、执行位置和测试数，answer 可补充源码解释；没有 result 时不声称已实测。连续操作需要用户在 VS Code 或 CLI 的「连续观察」亲自完成；可在这里打开其保存的记录继续追问。
+3. 保存实测时一并传原问题 question。若有 saveError，说明已执行但未保存，仍应展示实测，禁止因此重跑。追问时从 result 核对实际输出、退出码、执行位置和测试数；没有 result 时不声称已实测。如果用户已切换问题或 answer.featureId 指向另一入口，重新查找，不沿用旧实测。连续操作需要用户在 VS Code 或 CLI 的「连续观察」亲自完成；可在这里打开其保存的记录继续追问。
 
 ## 讲解与练习
 

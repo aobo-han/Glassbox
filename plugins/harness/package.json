@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-glassbox",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "description": "从现象定位源码，查看验证计划，在 DeepSeek Harness、Codex、VS Code 和 CLI 间继续同一次探索。",
   "license": "MIT",
   "type": "module",

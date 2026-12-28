@@ -47,7 +47,7 @@ test('file actions preserve selected draft text, quote paths, and never submit',
   const path = 'D:\\学校 项目\\成绩统计.cpp';
   for (const [key, label] of [
     ['ask', '现象'], ['features', '入口'], ['plan', '不要运行'], ['history', '探索记录'], ['save', '保存'],
-    ['explain', '具体输入'], ['quiz', '模拟答辩'], ['review', '一分钟复习'],
+    ['experiment', '先不要运行'], ['explain', '具体输入'], ['quiz', '模拟答辩'], ['review', '一分钟复习'],
   ]) {
     let draft = '我想了解这个功能';
     const inputActions = {

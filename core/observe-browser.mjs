@@ -4,7 +4,10 @@ import {nodeExecutable,terminate} from './workspace-tests.mjs';
 
 // Run bundlers outside the extension and CLI process. Neither the webview nor
 // the project gets to supply a command, script path or launch arguments.
-export async function observeBrowser(root,version,action,signal){
+export async function observeBrowser(root,version,action,signal,experiment='click',target){
+  if(!['click','reload'].includes(experiment))throw Error('未知页面实验。');
+  if(experiment==='reload'&&(!['localStorage','sessionStorage'].includes(target?.storage)||
+    typeof target.key!=='string'||!target.key))throw Error('刷新对照需要指定一个存储键。');
   const allowed=/^(?:PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|SYSTEMDRIVE|TEMP|TMP|TMPDIR|HOME|USERPROFILE|LOCALAPPDATA|APPDATA|LANG|TZ|PROGRAMFILES(?:\(x86\))?|BROWSER_EXE|PLAYWRIGHT_BROWSERS_PATH)$/i;
   const timeout=AbortSignal.timeout(90000);
   const stop=signal?AbortSignal.any([signal,timeout]):timeout;
@@ -25,7 +28,8 @@ export async function observeBrowser(root,version,action,signal){
         if(code||!reply?.result)return reject(Error(reply?.error||'浏览器观察意外结束，请检查本机运行环境。'));
         resolve(reply.result);
       });
-      child.send({version,action});
+      const reload=experiment==='reload'?{storage:target.storage,key:target.key}:undefined;
+      child.send({version,action,reload});
     });
   }finally{stop.removeEventListener('abort',abort)}
 }

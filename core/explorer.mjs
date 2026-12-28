@@ -4,7 +4,7 @@ import {isNative} from '../studio/features/source-files.js';
 import {lesson} from '../studio/features/lesson.js';
 import {bodyInfo} from '../studio/features/indexer-native.js';
 import {codeLinks} from './explore-links.mjs';
-import {intentFinder,reopen} from './explore-intent.mjs';
+import {affirmedQuestion,branchAnswer,intentFinder,namedFeatures,reopen,requesting,storing} from './explore-intent.mjs';
 import {jsxActions} from '../integrations/jsx-actions.mjs';
 
 const first=f=>f.groups[0].items[0];
@@ -65,6 +65,37 @@ function flowAnswer(q,result){
   const rows=[...requests].slice(0,6);
   if(requests.size>rows.length)rows.push('其余 '+(requests.size-rows.length)+' 组请求见下方执行位置。');
   return answer(rows.join('\n'),sites);
+}
+
+// A report belongs to this selection and snapshot. In particular an old
+// comparison cannot establish anything about a newly selected control.
+const asksRun=q=>/实测|实际|通过几|失败几|跳过几|哪.*失败|预测.*(?:对|支持|冲突)|实验结果|运行结果|执行结果|(?:这次|刚才|本次|上次).{0,6}(?:运行|测试|观察|验证|实验|执行|结果|记录到|点击|输出|请求|经过|对照)/.test(q);
+function observedAnswer(q,result){
+  if(result.historicalVersion)return;
+  const {kind,sites,others=[]}=result;
+  if(kind==='browser'){
+    if(result.experiment?.kind==='reload'&&(reopen.test(q)||/对照|实验|保留|移除|清除|预测|两组/.test(q))){
+      return {text:result.text,sites};
+    }
+    if(!asksRun(q)&&!/状态|变化|变了|改变|经过|执行|触发|判断|出现|显示|为什么|请求|调用|走了/.test(q))return;
+    if(reopen.test(q)&&!result.experiment){
+      return {text:'这次只观察了点击，没有实测刷新后的状态。可选择刷新对照实验再核对。',sites:[]};
+    }
+    if(requesting(q)||/预测|实验结果/.test(q))return {text:result.text,sites};
+    const changes=[...sites,...others].filter(e=>['state','hook','visible'].includes(e.kind));
+    if(/状态|判断|为什么|显示|出现/.test(q)&&changes.length){
+      return {text:'这次点击记录到：'+changes.slice(0,4).map(e=>e.label).join('；')+'。',sites:changes};
+    }
+    if(/调用|经过|执行|触发|走了/.test(q)&&sites.length){
+      return {text:'这次点击后实际记录的位置，按首次出现排列：',sites};
+    }
+    return {text:result.text,sites};
+  }
+  if(kind==='node'||kind==='native'||!kind){
+    if(!asksRun(q)&&!/输出|退出码|对比|对照|两组|两次|预测|测试|用例|通过|失败|跳过|分支计数|走了|执行了/.test(q))return;
+    const failed=/失败/.test(q)?sites.filter(s=>s.label?.startsWith('失败 · ')):[];
+    return {text:result.text,sites:failed.length?failed:sites};
+  }
 }
 
 // Only associate literal text with a recognized console output expression.
@@ -215,8 +246,8 @@ export function createExplorer(project){
   let intents;
   const intent=()=>intents??=intentFinder(features,calls,rows,js);
   function answer(question,id,loc,result){
-    const q=question.trim().slice(0,600);
-    if(result?.kind==='flow'){
+    const q=affirmedQuestion(question.trim().slice(0,600));
+    if(result?.kind==='flow'&&!result.historicalVersion){
       const observed=flowAnswer(q,result);
       if(observed)return observed;
     }
@@ -224,31 +255,31 @@ export function createExplorer(project){
     const term=q.replace(/^(?:请问|帮我|查找|搜索|看看|请|我想知道|能否|想问|找一下|关于|\s)+/,'')
       .replace(/(?:这个功能|这段代码|功能)?(?:在(?:哪[里儿]?|什么地方)|怎么(?:工作|实现|运行)的?|是怎么实现的|的实现|有什么用|是什么|为什么|的代码|在哪个文件中)[呢吗啊？?。!！]*$/,'')
       .replace(/[「」“”"'`？?。！!]/g,'').trim();
-    const exact=term?features.filter(f=>f.name===term):[];
-    if(exact.length>1)return {text:'有多个同名入口，请选择具体位置。',sites:exact.map(f=>({...location(first(f),f.name),featureId:f.id}))};
-    // "关闭后再打开" describes a condition, not necessarily the button 关闭.
     const reopening=reopen.test(q);
-    const mentions=!exact.length?features.filter(f=>f.name.length>=2&&
-      !(reopening&&/^(?:打开|关闭|刷新|重开|重启|恢复|重新打开)$/.test(f.name))&&
-      (f.category==='action'||f.category==='api')&&q.includes(f.name)):[];
-    const longest=mentions.reduce((n,f)=>Math.max(n,f.name.length),0);
-    const named=mentions.filter(f=>f.name.length===longest);
-    if(named.length>1)return {text:'问题涉及多个入口，请选择具体位置。',sites:named.map(f=>({...location(first(f),f.name),featureId:f.id}))};
-    const explicit=exact[0]||named[0];
-    const candidates=!explicit&&!feature&&term?search(term):[];
-    const selected=explicit||feature||(candidates.length===1?candidates[0]:null);
+    const named=namedFeatures(features,q,term);
+    if(named.length>1)return {text:named.every(f=>f.name===named[0].name)?
+      '有多个同名入口，请选择具体位置。':'问题涉及多个入口，请选择具体位置。',
+      sites:named.slice(0,10).map(f=>({...location(first(f),f.name),featureId:f.id}))};
+    let explicit=named[0];
+    const candidates=!explicit&&!feature&&term.length>=2?search(term):[];
+    // Keep the selected feature for a follow-up, but allow a clear new topic
+    // to start a fresh search without carrying over the old evidence.
+    if(!explicit&&!candidates.length&&!/架构|结构图|模块关系/.test(q)){
+      const suggested=intent().suggest(q,feature);
+      if(suggested?.featureId&&asksRun(q))explicit=byId.get(suggested.featureId);
+      else if(suggested&&(!feature||suggested.featureId!==feature.id||
+        (!loc?.file&&!result&&reopening)))return suggested;
+    }
+    const selected=explicit||feature||(candidates.length===1?candidates[0]:undefined);
     if(selected!==feature)loc=undefined;
     const res=(text,sites=[])=>({text,featureId:selected?.id,sites:sites.slice(0,10).map(s=>selected?{...s,featureId:selected.id}:s)});
-    if(result?.kind==='browser'&&feature&&selected===feature&&/实际|状态|变化|变了|改变|经过|执行|触发|判断|出现|显示|为什么|请求|调用|走了/.test(q)){
-      const events=[...result.sites,...result.others];
-      const changes=events.filter(e=>['state','hook','visible'].includes(e.kind));
-      if(/状态|判断|为什么|显示|出现/.test(q)&&changes.length){
-        return res('这次点击记录到：'+changes.slice(0,4).map(e=>e.label).join('；')+'。',changes);
-      }
-      if(/调用|经过|执行|触发|走了/.test(q)&&result.sites.length){
-        return res('这次点击后实际记录的位置，按首次出现排列：',result.sites);
-      }
-      return res(result.text,result.sites);
+    if(result&&selected===feature){
+      const observed=observedAnswer(q,result);
+      if(observed)return {...res(observed.text,observed.sites),kind:'observation'};
+    }
+    if(asksRun(q)&&(!result||result.historicalVersion||selected!==feature)){
+      return res('没有这个入口的同版实测记录，不能确认实际结果。可先查看验证计划。',
+        selected?[location(first(selected),'源码入口 · '+selected.name)]:[]);
     }
     if(/架构|结构图|模块关系/.test(q)){
       const edges=structure(selected?.id,loc);
@@ -257,11 +288,9 @@ export function createExplorer(project){
     }
     if(!selected){
       if(candidates.length)return res('找到 '+candidates.length+' 个相关入口，先核对这些位置：',
-        candidates.slice(0,10).map(f=>location(first(f),f.name)));
+        candidates.slice(0,10).map(f=>({...location(first(f),f.name),featureId:f.id})));
       // A help message or test fixture may contain the question verbatim.
       // Prefer evidence from indexed entry points over a plain text hit.
-      const suggested=intent().suggest(q);
-      if(suggested)return suggested;
       const sites=[];
       if(term.length>=2){
         for(const [file,text] of Object.entries(sources)){
@@ -287,13 +316,6 @@ export function createExplorer(project){
         links.length?'按源码索引，以下入口也可能用到相关代码；不代表每次都执行。':'暂未找到其他入口的明确引用，无法据此断定没有影响。';
       return res(text,(effects.length?effects:links).map(({owner,site,via})=>location(site,owner.name+' → '+via.label)));
     }
-    // Restoring a question from the directory supplies its selected ID.
-    // Preserve the same candidate and positions, but never change an active
-    // selection on the strength of a fuzzy match.
-    if(!explicit&&!loc?.file&&!result&&reopening){
-      const suggested=intent().suggest(q);
-      if(suggested?.featureId===f.id)return suggested;
-    }
     if(root.kind==='function'&&isNative(root.file)){
       const index={features:features.filter(g=>g.id.startsWith('native:'))};
       const data=lesson(sources,root.file,root.focus,null,'explain',index,root.column);
@@ -302,9 +324,14 @@ export function createExplorer(project){
       const head=filter?(steps.length?'相关源码（静态推断）：':'当前范围没有识别出对应语句，请核对函数原文。'):data.outline;
       return res(f.name+' · '+head,steps.length?steps.map(s=>({file:s.file,line:s.line,label:s.example||s.detail})): [location(root)]);
     }
-    const focus=reopening||/存到|保存到|存储|数据库|哪张表|存在哪|保存于|写入|读取|加载|取回/.test(q)?/本地读写|存储/:/请求|接口|后端/.test(q)?/接口|请求/:null;
+    const decision=branchAnswer(f,q);
+    if(decision)return res(decision.text,decision.sites);
+    const focus=requesting(q)?/接口|请求/:storing(q)?/本地读写|存储/:null;
     if(focus?.test('本地读写')){
       const evidence=intent().storage(f,q);
+      if(evidence)return res(evidence.text,evidence.sites);
+    }else if(focus){
+      const evidence=intent().request(f);
       if(evidence)return res(evidence.text,evidence.sites);
     }
     const route=!focus&&js.route(f);
@@ -324,5 +351,6 @@ export function createExplorer(project){
       f.name+' · 关联 '+files.size+' 个文件，涉及'+groups.map(g=>g.name).join('、')+'。这是源码关联，实际经过哪些步骤需要运行核对。',sites);
   }
   const path=f=>js.route(f).map(({to})=>location(to));
-  return {project,features,at,search,source,structure,answer,path};
+  const storageWrites=id=>js.storageWrites(byId.get(id));
+  return {project,features,at,search,source,structure,answer,path,storageWrites};
 }

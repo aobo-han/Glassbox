@@ -123,5 +123,18 @@ export function codeLinks(links){
     const sites=unique([...(read?reads:origin?[point(origin,origin.label+' · 本地读写')]:[]),...writes,...methods,...reads]);
     return {text:summary+'源码中使用'+label+'。是否提交成功、重开后读到什么，要用运行结果核对。',sites};
   }
-  return {relations,callers,storage,route};
+
+  // The experiment planner needs static write sites only, never stored values
+  // or a key guessed from a variable, a string in a comment or a sibling action.
+  function storageWrites(f){
+    if(!f)return [];
+    const writes=[];
+    for(const item of new Set(nodes(f)))for(const {receiver,method,at,args} of calls(item)){
+      if((receiver==='localStorage'||receiver==='sessionStorage')&&method==='setItem'&&typeof args[0]==='string'){
+        writes.push({storage:receiver,key:args[0],file:at.file,line:at.focus});
+      }
+    }
+    return writes;
+  }
+  return {relations,callers,storage,route,storageWrites};
 }

@@ -39,6 +39,12 @@ try{
   const resume=await client.send({type:'resume'});
   assert.equal(resume.state.feature.id,id);
   assert.deepEqual(resume.state.result,result);
+  const follow='这次通过了几项测试？';
+  const answer=await client.send({type:'question',id,question:follow,result:resume.state.result});
+  assert.equal(answer.kind,'observation');
+  assert.match(answer.text,/1 通过/);
+  const measured=terminal('r\n'+follow).split('本次实测 · '+follow)[1];
+  assert.ok(measured?.includes(answer.text));
   assert.equal(readFileSync(join(root,'visits'),'utf8'),'1');
   const history=await client.send({type:'history'});
   assert.equal(history.length,2);
@@ -56,12 +62,15 @@ try{
   assert.match(terminal('r'),/待查问题：打开帮助[\s\S]*位置：保存位置 · main\.js:1[\s\S]*能通过/);
   const unsent=await client.send({type:'resume',key:draft.key});
   assert.equal(unsent.state.answer,undefined);
+  assert.equal(unsent.state.draft,other);
   assert.equal(unsent.state.feature.id,id);
+  assert.doesNotMatch(terminal('r\n'+follow),/本次实测 · 这次通过/);
   await client.send({type:'forget',key:draft.key});
   await assert.rejects(client.send({type:'forget'}),/选择/);
   writeFileSync(join(root,'elsewhere.py'),'a = 3');
   const after=terminal('l\nl @2\nr 2\ne');
   assert.match(after,/探索记录 · 2 条[\s\S]*引用文件未变[\s\S]*历史结果/);
+  assert.doesNotMatch(terminal('r\n'+follow),/本次实测 · 这次通过/);
   writeFileSync(join(root,'main.js'),"\n\ndocument.querySelector('#save').addEventListener('click',()=>save());\nfunction save(){localStorage.setItem('value','2')}");
   const changed=projectWorker(fileURLToPath(new URL('../../plugins/vscode',import.meta.url)),root,[]);
   try{

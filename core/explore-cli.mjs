@@ -18,6 +18,7 @@ const help=[
   '输入 文件:行号 定位，当前文件可用 :行号。用 [ 和 ] 向前、向后读源码。',
   's 查看当前位置的上下游，v 预览验证方式，确认后才运行项目。',
   '选中可观察的按钮后，输入 v 或「观察」自动点击并记录变化。可用 v 加空格写下预测。',
+  'x 或「实验」列出当前功能的刷新对照或边界输入建议，x 1 选择第一项。写下预测，再决定是否运行。',
   '输入 f 或「流程」连续操作项目的页面，按编号填表、点击、刷新，输入「结束」查看完整记录。',
   'e 回看已有结果，不重新执行。o 查看其他用例，t 查看本次验证的线程。',
   'w 另存一条记录；l 查看历史，l 关键词 筛选，l @2 看与第 2 条相关的探索。',
@@ -59,21 +60,41 @@ function relations(links){
   return rows;
 }
 
-async function verify(root,ex,id,position,read,print,signal,all,expected){
+async function verify(root,ex,id,position,read,print,signal,options){
+  const {all,expected,choose}=options;
   const plan=verificationPlan(ex,id,all);
-  print(plan.description);
-  if(plan.files)print('若要检查全部 '+plan.total+' 个测试文件，可回车取消后输入 v all。');
+  let trial;
+  if(choose){
+    const items=plan.experiments||[];
+    if(!items.length)return print('当前没有可用的对照实验。可另选页面按钮或 C/C++ 函数，按 v 查看常规验证方式。');
+    if(!choose[1]){
+      print('可选实验 · 输入编号查看运行范围');
+      for(const [n,item] of items.entries())print('  '+(n+1)+'. '+item.label+' · '+at(item));
+    }
+    const n=choose[1]||(await read('实验编号（回车取消）：'))?.trim();
+    if(!n)return;
+    trial=/^\d+$/.test(n)&&items[Number(n)-1];
+    if(!trial)return print('请选择当前列表中的实验编号。');
+    print(trial.description);
+  }
+  const reload=trial?.kind==='reload';
+  if(!reload)print(plan.description);
+  if(!trial&&plan.files)print('若要检查全部 '+plan.total+' 个测试文件，可回车取消后输入 v all。');
   if(plan.kind==='none')return;
   const inputs=[];
   let prediction;
-  if(plan.kind==='browser'){
+  if(reload){
+    prediction=(await read('两组刷新后会有什么不同？（回车取消）：'))?.trim();
+    if(!prediction)return;
+  }else if(plan.kind==='browser'){
     prediction=expected||'';
   }else if(plan.kind==='native'){
-    print('依次输入两组标准输入。直接回车表示空输入，换行可写成 \\n。');
+    print(trial?'回车采用建议，或输入新值替换；/空 表示空输入。':'依次输入两组标准输入。直接回车表示空输入，换行可写成 \\n。');
     for(const side of ['A','B']){
-      const text=await read('输入 '+side+'：');
+      const suggestion=trial?.inputs[inputs.length];
+      const text=await read('输入 '+side+(trial?'（建议 '+suggestion+'）':'')+'：');
       if(text==null)return;
-      inputs.push(text.replaceAll('\\n','\n'));
+      inputs.push(trial&&text==='/空'?'':(text||suggestion||'').replaceAll('\\n','\n'));
     }
     const choice=await read('预测输出和退出码：1 不变，2 改变（回车取消）：');
     if(['1','不变','same'].includes(choice))prediction='same';
@@ -83,9 +104,10 @@ async function verify(root,ex,id,position,read,print,signal,all,expected){
   }
   if(plan.kind!=='browser'&&!prediction)return;
   const confirm=await read('仅在信任此项目时输入「运行」或 run 确认，其他输入取消：');
-  if(!['运行','run'].includes(confirm))return;
-  print(plan.kind==='browser'?'正在自动点击「'+plan.action+'」并观察运行过程…（Ctrl+C 停止）':'正在验证…');
-  return verifyProject(root,ex,{id,position,prediction,inputs,signal,all});
+  if(!['运行','run'].includes(confirm)||signal.aborted)return;
+  print(reload?'正在对照两组刷新结果…（Ctrl+C 停止）':
+    plan.kind==='browser'?'正在自动点击「'+plan.action+'」并观察运行过程…（Ctrl+C 停止）':'正在验证…');
+  return verifyProject(root,ex,{id,position,prediction,inputs,signal,all,experiment:reload?trial.id:undefined});
 }
 
 async function followFlow(root,ex,plan,read,print,signal){
@@ -234,7 +256,8 @@ export async function exploreCommand(input='.'){
     return {feature,...position(view),question,questionPosition,result,review,recordKey,draft};
   }
   function answer(question,questionPosition=position(view)){
-    let response=ex.answer(question,view.feature?.id,questionPosition,view.result?.historicalVersion?undefined:view.result);
+    let response=ex.answer(question,view.feature?.id,questionPosition,
+      view.draft||view.review||view.result?.historicalVersion?undefined:view.result);
     // A directory question can identify an action before any source line
     // has been opened. Do not choose the first of several possible actions.
     const selected=response.featureId&&ex.features.find(f=>f.id===response.featureId);
@@ -243,11 +266,12 @@ export async function exploreCommand(input='.'){
       questionPosition={};
       response=ex.answer(question,selected.id,questionPosition);
     }
-    open({title:(response.kind==='flow'?'本次实测 · ':'本机源码 · ')+question,
+    open({title:(['flow','observation'].includes(response.kind)?'本次实测 · ':'本机源码 · ')+question,
       ...(changed?{feature:selected}:context()),question,questionPosition,draft:false,text:response.text,rows:response.sites});
   }
   function evidence(result){
-    const title=result.kind==='flow'?'连续观察记录':result.kind==='browser'?'实际运行记录':'运行验证';
+    const title=result.kind==='flow'?'连续观察记录':result.experiment?.kind==='reload'?'刷新对照记录':
+      result.kind==='browser'?'实际运行记录':'运行验证';
     open({title,...context(),result,review:result.historicalVersion?view.review:undefined,text:result.text,rows:result.sites,showingResult:true});
   }
   function resume(key){
@@ -301,11 +325,14 @@ export async function exploreCommand(input='.'){
       print(view.threads?'  '+row:'  '+(start+i+1)+'. '+row.label+(view.records?'':'  '+at(row)));
     }
     if(view.records)return print('编号查看  n/p 翻页  l 查看全部  b 返回  m 目录  ? 帮助  q 退出');
-    const browser=view.feature?.action&&verificationPlan(ex,view.feature.id).kind==='browser';
+    const check=verificationPlan(ex,view.feature?.id);
+    const browser=check.kind==='browser';
+    const trial=check.experiments?.[0];
     if(view.showingResult&&view.result?.kind==='flow')print('输入「第 3 步」「前端请求」「后端处理」或「刷新后数据库怎么读写」筛选记录。');
     const keys=[rows.length?'编号查看':'',pages>1?'n/p 翻页':'',history.length?'b 返回':'',
       view.file?'[ ] 读源码':'/ 搜索','s 结构',plan&&!view.feature&&!view.file?'f 连续观察':'',
       view.result&&!view.showingResult?'e 结果':browser?'v 观察实际运行':'v 验证',
+      trial?(trial.kind==='reload'?'x 刷新对照':'x 边界实验'):'',
       view.result?.others?.length?(['browser','flow'].includes(view.result.kind)?'o 其他执行位置':'o 其他用例'):'',view.result?.threads?.length?'t 线程':'',
       view.file||view.result||view.question?'w 保存':'r 继续','l 历史','? 帮助','q 退出'];
     print(keys.filter(Boolean).join('  '));
@@ -327,6 +354,7 @@ export async function exploreCommand(input='.'){
     const {feature,question,result,rows,page}=view;
     const id=feature?.id;
     const observe=feature?.action&&verificationPlan(ex,id).kind==='browser'&&line.match(/^(?:v|观察)\s+(.+)$/);
+    const choose=line.match(/^(?:x|实验)(?:\s+(\d+))?$/);
     if(!line||['?','h','help','帮助'].includes(line))return print(...help);
     if(['b','返回'].includes(line)){
       if(!history.length)return print('已在目录。');
@@ -376,8 +404,9 @@ export async function exploreCommand(input='.'){
       if(feature||view.file||view.question||view.result)menu();
       view.result=observed;
       evidence(observed);
-    }else if(['v','观察','验证','v all','全部验证'].includes(line)||observe&&verificationPlan(ex,id).kind==='browser'){
-      const observed=await verify(root,ex,id,position(view),read,print,session.signal,line==='v all'||line==='全部验证',observe?.[1]);
+    }else if(choose||['v','观察','验证','v all','全部验证'].includes(line)||observe){
+      const observed=await verify(root,ex,id,position(view),read,print,session.signal,
+        {all:line==='v all'||line==='全部验证',expected:observe?.[1],choose});
       if(!observed)return print('未运行项目。');
       if(!view.review&&!view.showingResult&&!view.threads&&!view.showingOthers)view.result=observed;
       evidence(observed);

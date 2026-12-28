@@ -330,7 +330,7 @@ export function activate(context){
       if(page.position)await locate(page.position,true);
     }catch(e){if(page===catalog)notice=e.message}
     if(page!==catalog)return;
-    render({question:page.asked??''});
+    render({question:page.draft??page.asked??''});
     return {name:pageTitle(page)};
   }
 
@@ -440,7 +440,7 @@ export function activate(context){
     const page=catalog,worker=client,id=page.feature?.id;
     if(page.flow&&!['locate','clearPosition','question','save'].includes(msg.type))return;
     if(page.busy){
-      if(msg.type==='stopObservation'&&page.plan.kind==='browser'&&!page.stopping){
+      if(msg.type==='stopObservation'&&page.runningBrowser&&!page.stopping){
         page.stopping=true;
         await worker.send({type:'cancel'});
       }
@@ -448,6 +448,7 @@ export function activate(context){
     }
     const active=()=>catalog===page&&client===worker;
     const request=(type,params)=>worker.send({type,id,position:page.position,...params});
+    let running=false;
     notice='';
     try{
       if(msg.type==='locate')return await locate(msg);
@@ -467,7 +468,8 @@ export function activate(context){
         const question=msg.question?.trim().slice(0,600);
         if(!question)return;
         const position=page.position;
-        const answer=await request('question',{question,result:!page.review&&['browser','flow'].includes(page.result?.kind)?page.result:undefined});
+        const result=page.review||page.draft||page.result?.historicalVersion?undefined:page.result;
+        const answer=await request('question',{question,result});
         if(!active()||position!==page.position)return;
         if(!page.flow&&answer.featureId&&answer.featureId!==id){
           const selected=await request('catalog',{id:answer.featureId});
@@ -478,25 +480,35 @@ export function activate(context){
         }
         if(page.asked&&(page.asked!==question||page.questionPosition?.file!==position?.file||
           page.questionPosition?.line!==position?.line||page.questionPosition?.column!==position?.column))rememberPage(page);
+        delete page.draft;
         page.asked=question;
         page.questionPosition=position||{};
         page.answer=answer;
       }
       if(msg.type==='verify'){
         if(page.plan.kind==='none')return;
-        const {inputs,prediction=''}=msg,browser=page.plan.kind==='browser';
-        if(typeof prediction!=='string'||(!browser&&!prediction.trim()))throw Error('先写下你的预测。');
-        const more=page.plan.kind==='node'&&page.plan.files?['运行全部 '+page.plan.total+' 个测试文件']:[];
-        const prompt=browser?'自动点击「'+page.plan.action+'」并观察实际运行？':'运行此工程的代码？';
+        const {inputs,prediction='',experiment}=msg;
+        // Resolve the scope from this worker snapshot, not from the webview.
+        const trial=page.plan.experiments?.find(item=>item.id===experiment&&item.kind==='reload');
+        if(experiment!==undefined&&!trial)throw Error('这项实验已不可用，请重新选择。');
+        const browser=!!trial||page.plan.kind==='browser';
+        if(typeof prediction!=='string'||((trial||!browser)&&!prediction.trim()))throw Error('先写下你的预测。');
+        const more=!browser&&page.plan.kind==='node'&&page.plan.files?['运行全部 '+page.plan.total+' 个测试文件']:[];
+        const prompt=trial?'运行刷新对照实验？':browser?'自动点击「'+page.plan.action+'」并观察实际运行？':'运行此工程的代码？';
+        const action=trial?'运行对照':browser?'开始观察':'运行验证';
         const confirmed=await window.showWarningMessage(prompt,{modal:true,
-          detail:worker.root+'\n'+page.plan.description+'\n程序以你的账户权限运行，请只验证你信任的代码。'},browser?'开始观察':'运行验证',...more);
-        if(!active()||!confirmed||!workspace.isTrusted)return;
+          detail:worker.root+'\n'+(trial?.description||page.plan.description)+'\n程序以你的账户权限运行，请只验证你信任的代码。'},action,...more);
+        if(!active()||page.busy||!workspace.isTrusted||![action,...more].includes(confirmed))return;
+        running=true;
+        page.runningBrowser=browser;
         page.busy=true;render();
-        const result=await request('verify',{inputs,prediction:prediction.slice(0,600),all:more.includes(confirmed)});
+        const result=await request('verify',{inputs,prediction:prediction.slice(0,600),all:more.includes(confirmed),experiment:trial?.id});
         if(active()&&!page.stopping){
           if(page.review)rememberPage(page);
           delete page.review;
           delete page.recordKey;
+          delete page.draft;
+          if(['observation','flow'].includes(page.answer?.kind))delete page.answer;
           page.result=result;
         }
       }
@@ -507,7 +519,7 @@ export function activate(context){
         // Saving a current-source follow-up must not promote old evidence.
         await request('save',{question,draft:!!question&&question!==page.asked,questionPosition:questionPosition||{},
           ...page.position,result:page.review?undefined:page.result});
-        notice=page.review?'已另存当前问题与位置，未复制旧版结果。':'已新增一条本机记录，可在 CLI 或 VS Code 继续。';
+        notice=page.review?'已另存当前问题与位置，未复制旧版结果。':'已新增一条本机记录，可在其他入口继续。';
       }
       if(msg.type==='forget'){
         const all=msg.all===true&&msg.key===undefined;
@@ -517,7 +529,7 @@ export function activate(context){
         const prompt=all?'清除这个工程的全部 '+keys.length+' 条探索记录？':'删除这条探索记录？';
         const detail=(all?worker.root+'\n包括筛选后未显示的记录。':item.title+' · '+new Date(item.savedAt).toLocaleString()+
           (item.question?'\n'+item.question:''))+
-          '\n记录和已保存的结果将从本机删除，CLI 和 VS Code 都无法再恢复。';
+          '\n记录和已保存的结果将从本机删除，所有入口都无法再恢复。';
         const action=all?'清除全部':'删除';
         const confirmed=await window.showWarningMessage(prompt,{modal:true,detail},action);
         if(!active()||confirmed!==action||!workspace.isTrusted)return;
@@ -539,9 +551,12 @@ export function activate(context){
       }
     }catch(e){if(active())notice=e.message}
     finally{
-      if(active()&&page.stopping)notice='已停止观察。'+(page.result?'下方仍是上次的运行记录。':'');
-      delete page.stopping;
-      page.busy=false;
+      if(running){
+        if(active()&&page.stopping)notice='已停止观察。'+(page.result?'下方仍是上次的运行记录。':'');
+        delete page.stopping;
+        delete page.runningBrowser;
+        page.busy=false;
+      }
       if(active())render();
     }
   }

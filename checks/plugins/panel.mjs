@@ -195,7 +195,8 @@ try{
   assert.doesNotMatch(await get('source').textContent(),/score < 0|alert|return 0/);
 
   catalogMessages=[];
-  const plan={kind:'native',file:'main.cpp',description:'在临时副本中编译 main.cpp，比较两次的标准输出、错误输出和退出码。'};
+  const plan={kind:'native',file:'main.cpp',description:'在临时副本中编译 main.cpp，比较两次的标准输出、错误输出和退出码。',
+    experiments:[{kind:'boundary',id:'score',label:'及格条件 · 59 与 60',description:'grade.hpp:3 验证 score >= 60',file:'grade.hpp',line:3,inputs:['59','60']}]};
   const site={file:'grade.hpp',focus:3,column:4,label:'及格条件',code:'if (score >= 60) return 1;'};
   const feature={name:'grade',id:'native:grade',entry:'grade.hpp:1',groups:[
     {name:'函数定义',items:[{...site,focus:1,label:'grade()',code:'int grade(int score) {'}]},
@@ -256,11 +257,16 @@ try{
   await get('localAnswer').locator('button').waitFor();
   await snap('feature');
   await get('check').locator('summary').click();
-  await get('first').fill('59');
-  await get('second').fill('60');
+  await get('trial').selectOption('score');
+  assert.match(await get('trialInfo').textContent(),/grade.hpp:3/);
+  assert.equal(await get('first').inputValue(),'59');
+  assert.equal(await get('second').inputValue(),'60');
+  await get('first').fill('58');
+  await show({feature,position:{file:'grade.hpp',line:3}});
+  assert.equal(await get('first').inputValue(),'58');
   await page.locator('input[value=change]').check();
   await get('verify').click();
-  await expectMessage('verify',{prediction:'change',inputs:['59','60']});
+  await expectMessage('verify',{prediction:'change',inputs:['58','60'],experiment:undefined});
   await show({feature,busy:true});
   assert.ok(await get('verify').isDisabled());
   assert.ok(await get('first').isDisabled());
@@ -367,6 +373,31 @@ try{
   await get('result').locator('button').click();
   await expectMessage('locate',{file:toggle.file,line:toggle.line});
   assert.ok(await get('flowStart').isHidden());
+  // In a project with tests, selecting a browser experiment replaces the
+  // test scope. Its prediction is required, and it must remain cancellable.
+  const reload={kind:'reload',id:'theme',label:'清除主题键',file:'theme.js',line:5,description:'刷新前只清除主题键。'};
+  const withTests={kind:'node',description:'执行项目测试',experiments:[reload]};
+  await show({feature:action,version:'v3',plan:withTests});
+  await get('checkTitle').click();
+  await get('trial').selectOption(reload.id);
+  assert.ok(await get('plan').isHidden());
+  assert.match(await get('trialInfo').textContent(),/刷新前只清除主题键/);
+  await get('verify').click();
+  assert.match(await get('predictionError').textContent(),/先写下你的预测/);
+  assert.equal(catalogMessages.length,0);
+  await get('prediction').fill('清除后会变亮');
+  await get('verify').click();
+  await expectMessage('verify',{prediction:'清除后会变亮',inputs:[],experiment:reload.id});
+  await show({feature:action,version:'v3',plan:withTests,busy:true});
+  assert.ok(await get('trial').isDisabled());
+  await get('stopObservation').click();
+  await expectMessage('stopObservation');
+  const contrast={kind:'browser',experiment:{kind:'reload',id:reload.id},text:'清除后变亮。',sites:[]};
+  await show({feature:action,version:'v3',plan:withTests,result:contrast,answer:{kind:'observation',text:'两组不同。',sites:[]},asked:'这次实际结果怎样？'});
+  assert.match(await get('localAnswer').textContent(),/本次实测/);
+  assert.match(await get('result').textContent(),/刷新对照记录/);
+  assert.equal(await get('trial').inputValue(),reload.id);
+  await themes('contrast');
   const flowPlan={description:'连续观察页面操作。'};
   const flow={page:'登录',actions:[{id:1,label:'刷新页面'},{id:4,label:'填写密码',input:true,secret:true}]};
   await show({flowPlan});
@@ -413,7 +444,7 @@ try{
   await show({plan:{kind:'node',description:'运行 node:test'}});
   await get('checkTitle').click();
   await get('verify').click();
-  assert.match(await get('result').textContent(),/先写下你的预测/);
+  assert.match(await get('predictionError').textContent(),/先写下你的预测/);
   assert.equal(catalogMessages.length,0);
 
   // Switch back to the real host and bundled worker in a disposable project.
@@ -424,7 +455,7 @@ try{
   const prior=process.env.GLASSBOX_EXPLORATIONS_DIR;
   process.env.GLASSBOX_EXPLORATIONS_DIR=join(root,'.progress');
   writeFileSync(source,'int main(){return 0;}');
-  writeFileSync(join(root,'index.html'),'<button id="keep">稍后读</button>');
+  writeFileSync(join(root,'index.html'),'<button id="keep">稍后读</button><script src="reading.js"></script>');
   writeFileSync(join(root,'reading.js'),[
     "document.querySelector('#keep').onclick=()=>localStorage.setItem('page','3');",
     "const restored=localStorage.getItem('page');"
@@ -453,6 +484,12 @@ try{
     await get('featureName').filter({hasText:'稍后读'}).waitFor();
     await get('localAnswer').locator('[data-location="reading.js:2"]').first().waitFor();
     assert.match(await get('localAnswer').textContent(),/可能.*稍后读/);
+    await get('checkTitle').click();
+    await get('trial').selectOption({index:1});
+    await get('prediction').fill('清除后无法恢复页码');
+    await clickModal(get('verify'),'运行对照');
+    assert.equal(await get('result').textContent(),'');
+    assert.equal(await get('prediction').inputValue(),'清除后无法恢复页码');
     await get('home').click();
     await get('features').locator('button').filter({hasText:'main.cpp'}).click();
     await get('featureName').filter({hasText:'main'}).waitFor();
@@ -496,5 +533,5 @@ try{
   }
   assert.equal(requests.length,2,'Local evidence queries must not send model requests');
   assert.deepEqual(errors,[]);
-  console.log('PASS 目录与查证、结构、预测验证、自动观察与停止、连续观察与刷新、多条记录与局部复验、删除确认、深浅色与高对比窄侧栏、调用返回、改动后草稿恢复、模型与受限模式');
+  console.log('PASS 目录与查证、结构、边界输入与刷新对照、预测验证、自动观察与停止、连续观察与刷新、多条记录与局部复验、删除确认、深浅色与高对比窄侧栏、调用返回、改动后草稿恢复、模型与受限模式');
 }finally{await browser.close()}

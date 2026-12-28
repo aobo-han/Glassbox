@@ -4,9 +4,10 @@ import {readWorkspace} from './workspace.mjs';
 import {runWorkspaceTests,isTest} from './workspace-tests.mjs';
 import {runNativeTrial} from './native-trial.mjs';
 import {observeBrowser} from './observe-browser.mjs';
+import {experiments} from './explore-experiments.mjs';
 
 const plans=new WeakMap();
-export function verificationPlan(ex,id,all=false){
+function defaultPlan(ex,feature,all){
   if(!plans.has(ex)){
     const mains=ex.features.filter(f=>f.name==='main'&&f.id.startsWith('native:'));
     const titles=new Map();
@@ -17,8 +18,7 @@ export function verificationPlan(ex,id,all=false){
     plans.set(ex,{mains,tests:titles.size,titles});
   }
   const {mains,tests,titles}=plans.get(ex);
-  const feature=id&&ex.features.find(f=>f.id===id);
-  if(feature?.action&&(!tests||(!all&&feature.id.startsWith('jsx:')))){
+  if(feature?.action&&(!tests||(!all&&(tests>100||feature.id.startsWith('jsx:'))))){
     const {label,entry}=feature.action;
     return {kind:'browser',action:label,description:'从 '+entry+' 启动本地页面。分别在原版和带观察点的副本点击「'+
       label+'」，对照页面变化和执行位置。使用本机浏览器及已安装的构建依赖，阻止页面联网，不调用项目测试。'};
@@ -40,22 +40,47 @@ export function verificationPlan(ex,id,all=false){
   if(ex.features.some(f=>f.action))return {kind:'none',description:'先从目录选择页面上的按钮，再观察它的实际运行过程。'};
   return {kind:'none',description:tests?'测试文件超过 100 个，请打开子目录。':'当前目录没有找到可观察的页面按钮、C/C++ main 或 node:test 测试。'};
 }
+
+export function verificationPlan(ex,id,all=false,experiment){
+  const feature=id&&ex.features.find(f=>f.id===id);
+  if(id&&!feature)throw Error('入口已变化，请重新选择。');
+  const plan=defaultPlan(ex,feature,all);
+  const items=all?[]:experiments(ex,plan,feature);
+  if(experiment!==undefined){
+    const trial=items.find(i=>i.id===experiment&&i.kind==='reload');
+    if(!trial)throw Error('实验不属于当前入口或源码版本，请重新查看实验计划。');
+    return {kind:'browser',action:feature.name,description:trial.description,experiment:trial};
+  }
+  return items.length?{...plan,experiments:items}:plan;
+}
 function current(root,ex){
   if(readWorkspace(root).version!==ex.project.version)throw Error('源码已变化，请刷新目录后重试。');
 }
-export async function verifyProject(root,ex,{id,position,inputs,prediction,signal,all=false}){
-  const plan=verificationPlan(ex,id,all);
+export async function verifyProject(root,ex,{id,position,inputs,prediction,signal,all=false,experiment}){
+  const plan=verificationPlan(ex,id,all,experiment);
   if(plan.kind==='none')throw Error(plan.description);
   current(root,ex);
   if(plan.kind==='browser'){
     const action=ex.features.find(f=>f.id===id).action;
-    const result=await observeBrowser(root,ex.project.version,action,signal);
+    const trial=plan.experiment;
+    if(trial&&(typeof prediction!=='string'||!prediction.trim()))throw Error('先预测移除该键再刷新会有什么不同。');
+    const result=await observeBrowser(root,ex.project.version,action,signal,trial?.kind,
+      trial?{storage:trial.storage,key:trial.key}:undefined);
+    if(trial)result.experiment.id=trial.id;
     current(root,ex);
     if(prediction)result.text='你的预测：'+prediction.slice(0,600)+'\n'+result.text;
     return result;
   }
   if(plan.kind==='native'){
     const result=await runNativeTrial(ex.project,plan.file,inputs,prediction,signal);
+    result.kind='native';
+    const matches=plan.experiments?.filter(item=>item.kind==='boundary'&&item.inputs.every((s,i)=>s===inputs[i]));
+    // Identical input pairs can be useful for different conditions. Only
+    // restore a particular suggestion when there is exactly one match.
+    if(matches?.length===1){
+      const {kind,id,file,line,label}=matches[0];
+      result.experiment={kind,id,file,line,label};
+    }
     current(root,ex);
     return result;
   }
@@ -86,7 +111,7 @@ export async function verifyProject(root,ex,{id,position,inputs,prediction,signa
     '这是整个项目的结果，请对照具体用例核对预测。';
   const threads=lanes.toSorted((a,b)=>Number(pids.has(b.pid))-Number(pids.has(a.pid))).slice(0,100).map(l=>'进程 '+l.pid+' · '+(l.threadId?'Worker '+l.threadId:'主线程')+
     ' · '+l.start+'–'+l.end+' ms · '+(l.site?l.site.file+':'+l.site.line:l.file));
-  return {text:(prediction?'你的预测：'+prediction.slice(0,600)+'\n':'')+
+  return {kind:'node',text:(prediction?'你的预测：'+prediction.slice(0,600)+'\n':'')+
     (plan.files?'相关文件实测（'+plan.files.length+'/'+plan.total+'）：':'项目测试实测：')+
     counts('pass')+' 通过，'+counts('fail')+' 失败，'+counts('skip')+' 跳过 · '+duration+' ms。'+
     '\n'+note+(lanes.length>100?'仅列前 100 个线程。':''),sites,others,threads};

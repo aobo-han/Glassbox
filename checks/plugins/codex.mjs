@@ -69,7 +69,13 @@ writeFileSync(join(web,'app.js'),[
 const {answer}=explore(web,{action:'ask',question:'夜间模式怎么一刷新又变亮了？'});
 assert.ok(answer.featureId);
 assert.deepEqual([...new Set(answer.sites.map(s=>s.file+':'+s.line))].sort(),['app.js:1','app.js:2']);
-assert.equal(explore(web,{action:'plan',id:answer.featureId}).plan.kind,'browser');
+const page=explore(web,{action:'plan',id:answer.featureId});
+assert.equal(page.plan.kind,'browser');
+const [reload]=page.plan.experiments;
+assert.deepEqual([reload.kind,reload.storage,reload.key],['reload','localStorage','theme']);
+const comparison=explore(web,{action:'plan',id:answer.featureId,experiment:reload.id});
+assert.notEqual(comparison.planId,page.planId);
+assert.match(comparison.plan.description,/4 个隔离页面/);
 plugin('remove',id);
 assert.ok(!list().installed.some(p=>p.pluginId===id));
 console.log('PASS',id,version,'· 本地市场安装、C++ 索引与调用、页面读写定位、两种验证计划与卸载');

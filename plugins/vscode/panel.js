@@ -369,7 +369,7 @@ function showHistory(restored,sameProject){
   action.onclick=()=>{
     // Prepare only. Execution still requires the normal host confirmation.
     if(verify)$('check').open=true;
-    const target=observe?'flowStart':!verify?'search':plan.kind==='native'?'first':'prediction';
+    const target=observe?'flowStart':!verify?'search':plan.experiments?.length?'trial':plan.kind==='native'?'first':'prediction';
     $(target).focus();
     $(target).scrollIntoView({block:'center'});
   };
@@ -377,6 +377,30 @@ function showHistory(restored,sameProject){
     (observe?'请重新操作页面。':verify?'请核对本版范围，重新填写预测。':
       feature?'请用下方的当前源码重新核对。':'请在当前目录重新选择入口。');
 }
+function currentTrial(){
+  return catalog.plan.experiments?.find(item=>item.id===$('trial').value);
+}
+function showTrial(){
+  const {plan,busy}=catalog;
+  const trial=currentTrial(),reload=trial?.kind==='reload',browser=plan.kind==='browser';
+  $('trialInfo').hidden=!trial;
+  $('trialInfo').textContent=trial?.description||'';
+  $('plan').hidden=reload;
+  $('predictionError').textContent='';
+  $('predictionTitle').textContent=browser&&!reload?'你的预测（可选）':'你的预测';
+  $('prediction').placeholder=reload?'两组刷新后会有什么不同？':browser?'点击后，页面会发生什么变化？':'例如：负数会触发错误分支';
+  $('verify').textContent=reload?(busy?'正在对照两组刷新结果…':'检查并确认对照…'):
+    browser?(busy?'正在自动点击并观察…':'自动点击并观察…'):(busy?'正在验证…':'检查并确认运行…');
+  $('stopObservation').hidden=!busy||(!browser&&!reload);
+}
+$('trial').onchange=()=>{
+  const selected=currentTrial();
+  if(selected?.kind==='boundary'){
+    [$('first').value,$('second').value]=selected.inputs;
+    for(const radio of $('compare').querySelectorAll('input'))radio.checked=false;
+  }
+  showTrial();
+};
 function showCatalog(previous,sameProject){
   const {name,query,entries,total,offset,feature,structure,plan,answer,result,position,flow}=catalog;
   const same=sameProject&&previous&&previous.version===catalog.version&&previous.feature?.id===feature?.id;
@@ -400,6 +424,8 @@ function showCatalog(previous,sameProject){
   $('feature').hidden=!feature;
   const native=entries.find(f=>f.id.startsWith('native:'));
   $('follow').placeholder=result?.kind==='flow'&&!catalog.review?'试试「第 3 步」或「刷新后数据库怎么读写？」':
+    result?.experiment?.kind==='reload'&&!catalog.review?'两组刷新后的结果有什么不同？':
+    result&&!catalog.review?'这次实际运行的结果是什么？':
     position?'谁用到了这里？':feature?'谁用到了它？':native?'例如：'+native.name+'在哪里？':'描述现象，例如：为什么重开后进度变了？';
   if(catalog.question!==undefined)$('follow').value=catalog.question;
   if(!same||query!==previous?.query||offset!==previous?.offset)$('content').scrollTop=0;
@@ -467,27 +493,37 @@ function showCatalog(previous,sameProject){
   // Reuse the same form to preserve the prediction while navigating its code.
   const tools=browser?$('feature'):$('projectTools');
   if($('check').parentElement!==tools)tools.insertBefore($('check'),browser?$('groups'):null);
-  $('checkTitle').textContent=browser?'观察实际运行':'验证预测';
+  const trials=plan.experiments||[];
+  const heading=browser?'观察实际运行':'验证预测';
+  $('checkTitle').textContent=heading+(trials.length?(plan.kind==='native'?' · 边界实验':' · 刷新对照'):'');
   $('plan').textContent=plan.description;
   $('experiment').hidden=plan.kind==='none';
   $('compare').hidden=plan.kind!=='native';
   $('predictionLabel').hidden=!browser&&plan.kind!=='node';
-  $('predictionTitle').textContent=browser?'你的预测（可选）':'你的预测';
-  $('prediction').placeholder=browser?'点击后，页面会发生什么变化？':'例如：负数会触发错误分支';
   if(!same||restored){
     $('experiment').reset();
     $('check').open=false;
   }
   if(!flow&&(result&&result.kind!=='flow'||locked))$('check').open=true;
-  $('compare').disabled=$('prediction').disabled=locked;
-  $('verify').textContent=browser?(locked?'正在自动点击并观察…':'自动点击并观察…'):(locked?'正在验证…':'检查并确认运行…');
-  $('verify').disabled=locked;
-  $('stopObservation').hidden=!browser||!locked;
+  const select=$('trial');
+  const chosen=same&&!restored?select.value:!catalog.review&&result?.experiment?.id;
+  $('trialChoice').hidden=!trials.length;
+  select.replaceChildren(new Option(browser?'点击一次，观察变化':plan.kind==='native'?'自选两组输入':'运行项目测试',''));
+  for(const item of trials)select.add(new Option(item.label,item.id));
+  const selection=trials.find(item=>item.id===chosen);
+  if(selection){
+    select.value=selection.id;
+    if((!same||restored)&&selection.kind==='boundary')[$('first').value,$('second').value]=selection.inputs;
+  }
+  $('compare').disabled=$('prediction').disabled=$('verify').disabled=select.disabled=locked;
+  showTrial();
   $('stopObservation').disabled=false;
   $('localAnswer').hidden=!answer;
-  report($('localAnswer'),answer,catalog.asked||'源码依据');
+  const measured=['observation','flow'].includes(answer?.kind);
+  report($('localAnswer'),answer,(measured?'本次实测 · ':'')+(catalog.asked||'源码依据'));
   const history=result?.kind==='flow';
-  report($('result'),locked&&!flow?null:result,catalog.review?'旧版结果 · 尚未复验':history?'连续观察记录':browser?'实际运行记录':'验证结果');
+  report($('result'),locked&&!flow?null:result,catalog.review?'旧版结果 · 尚未复验':history?'连续观察记录':
+    result?.experiment?.kind==='reload'?'刷新对照记录':browser?'实际运行记录':'验证结果');
   if(flow&&(!previous?.flow||previous.busy&&!locked))$('content').scrollTop=0;
   else if(restored&&catalog.review)$('review').scrollIntoView({block:'start'});
   else if(!flow&&!locked&&result&&(!same||previous?.busy||result.text!==previous?.result?.text))$('result').scrollIntoView();
@@ -513,12 +549,15 @@ $('experiment').onsubmit=e=>{
   e.preventDefault();
   if(catalog.busy)return;
   const native=catalog.plan.kind==='native';
+  const trial=currentTrial(),reload=trial?.kind==='reload';
   const prediction=native?$('compare').querySelector('input:checked')?.value:$('prediction').value.trim();
-  if(!prediction&&catalog.plan.kind!=='browser'){
-    $('result').textContent=native?'请先选择两次结果是否一样。':'请先写下你的预测。';
+  if(!prediction&&(reload||catalog.plan.kind!=='browser')){
+    $('predictionError').textContent=native?'请先选择两次结果是否一样。':'请先写下你的预测。';
+    (native?$('compare').querySelector('input'):$('prediction')).focus();
     return;
   }
-  post('verify',{prediction,inputs:native?[$('first').value,$('second').value]:[]});
+  $('predictionError').textContent='';
+  post('verify',{prediction,inputs:native?[$('first').value,$('second').value]:[],experiment:reload?trial.id:undefined});
 };
 $('stopObservation').onclick=()=>{
   $('stopObservation').disabled=true;

@@ -11,7 +11,7 @@ const loop=p=>['while','for'].includes(keyword(p));
 // Keep UTF-16 columns aligned with the index and editor. A selection can
 // begin inside a comment or literal; mask the whole file before slicing.
 const display=s=>s.replace(/\0 */g,'〈常量〉');
-function readableLines(text){
+export function readableLines(text){
   const ignored=/\/\/(?:\\\r?\n|[^\n])*|\/\*[\s\S]*?(?:\*\/|$)|(?:u8|u|U|L)?R"([^\s()\\]{0,16})\([\s\S]*?(?:\)\1"|$)|(?:u8|u|U|L)?"(?:\\[\s\S]|[^"\\\n])*"?|[0-9](?:'?\w)*|(?:u8|u|U|L)?'(?:\\[\s\S]|[^'\\\n])*'?/gu;
   const lines=text.replace(ignored,s=>{
     if(/^\d/.test(s))return s;
@@ -111,6 +111,11 @@ function returned(expr,type){
   if(['int','signed','signed int'].includes(type)&&Math.abs(n)<=32767)return String(n);
 }
 
+export function boundaryValues(op,n){
+  const left=['>','<='].includes(op)?n:n-1;
+  return [left,left+1];
+}
+
 // Give two local substitutions, not a prediction of the whole program.
 // Restrict the example to a plain signed int parameter and decimal literals.
 function boundary(p,code,signature,type){
@@ -121,7 +126,7 @@ function boundary(p,code,signature,type){
   const result=returned(expr,type);
   if(result===undefined)return;
   if(!new RegExp('[(,]\\s*(?:const\\s+)?int\\s+'+name+'\\s*[,)]').test(signature))return;
-  const n=Number(raw),left=['>','<='].includes(op)?n:n-1,right=left+1;
+  const n=Number(raw),[left,right]=boundaryValues(op,n);
   const first=['<','<=','!='].includes(op);
   const hit=first?left:right,miss=first?right:left;
   return {

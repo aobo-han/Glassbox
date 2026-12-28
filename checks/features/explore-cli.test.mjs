@@ -77,6 +77,31 @@ test('预览对照后仍需明确选择运行；无参重定向返回帮助，�
   assert.match(run(cwd,[],['features']),/内置示例「拾页」[\s\S]*features \./);
 });
 
+test('实验目录展示整数边界，可改写建议且预览不会运行程序',()=>{
+  using temp=mkdtempDisposableSync(join(tmpdir(),'glassbox boundary '));
+  const cwd=temp.path;
+  writeFileSync(join(cwd,'main.cpp'),[
+    '#include <iostream>','int main(){','  int count;','  std::cin >> count;',
+    '  if (count > 12) return 2;','  return 0;','}'
+  ].join('\n'));
+  const out=run(cwd,['/main','1','x','1','','15','2','取消','x 8','q']);
+  assert.match(out,/x 边界实验[\s\S]*可选实验[\s\S]*main\.cpp:5[\s\S]*输入 A（建议 12）[\s\S]*输入 B（建议 13）/);
+  assert.match(out,/未运行项目[\s\S]*请选择当前列表中的实验编号/);
+  assert.doesNotMatch(out,/正在验证|Glassbox：/);
+});
+
+test('项目同时有 Node 测试时，刷新对照只预览选中的存储键，预测和确认都不能为空',()=>{
+  using temp=mkdtempDisposableSync(join(tmpdir(),'glassbox contrast '));
+  const cwd=temp.path;
+  writeFileSync(join(cwd,'index.html'),'<button id="pin">收藏商品</button><script src="shop.js"></script>');
+  writeFileSync(join(cwd,'shop.js'),"document.querySelector('#pin').onclick=()=>localStorage.setItem('star','1');");
+  writeFileSync(join(cwd,'shop.test.mjs'),"import test from 'node:test';test('收藏商品',()=>{});");
+  const out=run(cwd,['/收藏商品','1','实验 1','','x 1','会保留','取消','q']);
+  assert.match(out,/x 刷新对照[\s\S]*localStorage.*star[\s\S]*两组刷新[\s\S]*未运行项目/);
+  assert.equal(out.match(/未运行项目/g)?.length,2);
+  assert.doesNotMatch(out,/正在对照|正在验证|正在自动点击|Glassbox：/);
+});
+
 test('主动验证后可按需查看线程、保存结果并恢复，恢复不会重新执行测试',()=>{
   using temp=mkdtempDisposableSync(join(tmpdir(),'glassbox 实测 '));
   const cwd=temp.path;

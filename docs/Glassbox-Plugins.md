@@ -1,6 +1,6 @@
 # 用 VS Code、命令行和桌面助手探索项目
 
-下文介绍 **0.4.0 本地预览版，尚未发布**。从功能名、按钮文字或函数入手，按位置核对源码；有适合运行的项目时，先预测，再查看实测结果。
+下文介绍 **0.5.0 本地预览版，尚未发布**。从功能名、按钮文字或函数入手，按位置核对源码；有适合运行的项目时，先预测，再查看实测结果。
 
 ## 安装本地预览版
 
@@ -20,7 +20,7 @@ npm run build:vscode
 ```sh
 npm ci
 npm run build:cli
-npm install -g ./dist/glassbox-research-0.4.0.tgz
+npm install -g ./dist/glassbox-research-0.5.0.tgz
 ```
 
 ## 从功能找到代码
@@ -30,6 +30,7 @@ npm install -g ./dist/glassbox-research-0.4.0.tgz
 | 想做什么 | VS Code 功能目录 | 终端连续探索 |
 | --- | --- | --- |
 | 找到功能 | 搜索功能、函数或文件，点一项 | `/保存` 搜索，输入编号打开，`n` / `p` 翻页 |
+| [对照实验](#对照实验) | 在「实验方式」选存储键或输入边界 | `x` 看建议，`x 1` 选第一项 |
 | 定位依据 | 展开分组，点文件位置 | 输入编号或 `文件:行号`，当前文件可用 `:行号`；`[` / `]` 前后读 |
 | 问“谁用到了它？” | 输入问题，点「查找依据」 | 直接输入问题再回车 |
 | 看关联 | 展开「查看结构」 | `s` |
@@ -162,21 +163,31 @@ glassbox explain . grade
 
 不带路径的 `glassbox features` 展示内置「拾页」示例。单次命令可加 `--json`；遇到同名或同一行多个定义时，可按候选 ID 指定函数。静态讲解不会运行程序。
 
+## 对照实验
+
+先选一个功能或直接描述现象。用 VS Code 的「实验方式」选择对照；在 CLI 输入 `x` 查看当前建议、输入编号，或直接输入 `x 1`；在 Codex 或 DeepSeek Harness 选择 Glassbox，提出「根据这个问题设计一个对照实验，先不运行」。确认前可以取消。所有执行都需信任项目，隔离副本并不是安全沙箱。
+
+- **刷新对照**：从选中入口关联的 `localStorage.setItem` 或 `sessionStorage.setItem` 提取静态字符串键。选定一个键，先写预测。在四个独立页面分别点击相同控件，两个页面保留原状，另外两个只在刷新启动时移除指定键。原浏览器的用户数据不参与。即使工程有 Node 测试，选刷新对照也不会调用它们。
+- **怎样读结果**：先核对各次初始页面、存储、点击变化和同组复现。目标键没有变化、页面不稳定或运行报错时，结论为证据不足。仅比较刷新后约 500 毫秒时的可见文字、标题、控件、部分颜色与路径，不按存储数量给出显示变化结论。刷新不等于关闭浏览器后重开；不覆盖运行时拼接的键、IndexedDB 和服务器状态。
+- **整数边界**：识别从标准输入读取一个有符号整数，在入口或直接调用的函数里与十进制整数常量作简单比较的 `if`。建议值分列判断两侧。可以改写或手动使用其他输入；沿用 GCC 双次运行，对照标准输出、错误输出及退出码。中途赋值、提前返回等都可能改变实际路径。核对执行计数再判断分支，不能用建议值直接证明执行。
+
+运行后可以直接问「刚才的两组结果有什么不同？」或「失败的是哪项测试？」。实测、源码候选与旧版报告有不同的标记。切换话题时请核对当前入口；同名、歧义时先从候选中选择，不确定时补充操作前后实际看到的文字。可按原方式保存记录，助手端请在确认运行时一并要求保存。
+
 ## 已发布的旧版
 
-GitHub 的 [v0.3.0 VSIX](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-Code.vsix)、[v0.3.0 CLI](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/glassbox-research-0.3.0.tgz) 和 [v0.3.0 体验包](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-0.3.0.zip) 提供 C/C++ 静态阅读，不含 0.4.0 的连续探索、运行验证和共享进度。
+GitHub 的 [v0.3.0 VSIX](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-Code.vsix)、[v0.3.0 CLI](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/glassbox-research-0.3.0.tgz) 和 [v0.3.0 体验包](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-0.3.0.zip) 提供 C/C++ 静态阅读，不含 0.5.0 的连续探索、运行验证和共享进度。
 
 旧体验包的 `example/main.cpp` 把分数写成常量 `59`，不读取标准输入。可在 `example` 下运行 `glassbox explain grade.hpp:3`，核对调用者怎样使用返回值；要试两组标准输入，请使用上面的预览版示例。
 
 ## 在桌面助手里读代码
 
-**以下是 0.4.0 本地预览包的用法。** 有包可直接安装；从仓库构建时先执行 `npm ci`、`npm ci --prefix integrations`，再执行 `npm run build:desktop`。使用仓库作为本地市场前同样要先构建，运行文件在构建时生成。GitHub 上的 [v0.2.0 桌面插件](https://github.com/aobo-han/Glassbox/releases/tag/v0.2.0) 仍是旧版，不带 0.4 探索引擎。
+**以下是 0.5.0 本地预览包的用法。** 有包可直接安装；从仓库构建时先执行 `npm ci`、`npm ci --prefix integrations`，再执行 `npm run build:desktop`。使用仓库作为本地市场前同样要先构建，运行文件在构建时生成。GitHub 上的 [v0.2.0 桌面插件](https://github.com/aobo-han/Glassbox/releases/tag/v0.2.0) 仍是旧版，不带 0.4 探索引擎。
 
 两款助手都需要本地项目、Node.js 24+ 和会话调用本地工具的权限。安装包已含探索脚本和浏览器驱动，不需要在自己的项目安装 Glassbox。没有本地工具权限时，助手仍可按已有权限阅读源码，无法运行验证或存取探索记录。对话由宿主处理，提供给助手的源码、问题和返回内容受宿主的模型及权限设置约束。
 
 ### DeepSeek Harness
 
-在「插件 → 添加插件」粘贴 `dist/dsh-plugin-glassbox-0.4.0.tgz` 的完整路径，点「安装 → 立即启用」。打开项目对话，点「探索 → 从现象找代码」，也可以预览源码文件后选「讲解这个文件」。菜单只填入草稿，检查、补充后再发送。也可直接输入 `/glassbox` 加问题。[详细说明](../plugins/harness/README.md)
+在「插件 → 添加插件」粘贴 `dist/dsh-plugin-glassbox-0.5.0.tgz` 的完整路径，点「安装 → 立即启用」。打开项目对话，点「探索 → 从现象找代码」，也可以预览源码文件后选「讲解这个文件」。菜单只填入草稿，检查、补充后再发送。也可直接输入 `/glassbox` 加问题。[详细说明](../plugins/harness/README.md)
 
 ### Codex
 
@@ -197,9 +208,9 @@ GitHub 的 [v0.3.0 VSIX](https://github.com/aobo-han/Glassbox/releases/download/
 
 按 [README](../README.md#从源码构建和验证) 安装依赖并构建。桌面助手共用 [技能模板](../integrations/defense/desktop.md) 和 [本地探索入口](../integrations/defense/explore.mjs)。单项目离线版仍使用独立的只读技能。
 
-- `npm run build:preview`：从当前检出重建两个安装包，再组装体验包并核对版本、文件和 SHA256。新增运行模块需先纳入 Git。清单为 `dist/Glassbox-0.4.0.sha256`，可在构建目录用 `npm run verify:preview` 复核。
+- `npm run build:preview`：从当前检出重建两个安装包，再组装体验包并核对版本、文件和 SHA256。新增运行模块需先纳入 Git。清单为 `dist/Glassbox-0.5.0.sha256`，可在构建目录用 `npm run verify:preview` 复核。
 
-- `npm run build:desktop`：同步两份技能、构建探索引擎、观察程序及两个桌面包，生成 `dist/Glassbox-Desktop-0.4.0.sha256`。
+- `npm run build:desktop`：同步两份技能、构建探索引擎、观察程序及两个桌面包，生成 `dist/Glassbox-Desktop-0.5.0.sha256`。
 - `npm run verify:desktop`：从两份归档验证脚本、实测、保存失败与旧版本隔离；不需要登录助手。
 - `npm run verify:cross`：先构建以上两组包，准备 g++ 和 Chromium。在临时工程中让四个入口接续一条浏览器实测，再跨助手核对两组 C++ 输入。
 - `npm run test:plugins`：检查本机讲解、Harness 菜单、离线侧栏和模拟模型交互。
@@ -210,7 +221,7 @@ GitHub 的 [v0.3.0 VSIX](https://github.com/aobo-han/Glassbox/releases/download/
 
 ### 持续集成
 
-[Glassbox CI](../.github/workflows/ci.yml) 在每次推送和 PR 上分别构建 Windows、Ubuntu 安装包，复核生成文件、离线安装、四端接续、侧栏和固定对照。Windows 额外运行 `node checks/ci/regression.mjs core`。成功后按平台保留安装包和校验清单 14 天。
+[Glassbox CI](../.github/workflows/ci.yml) 在每次推送和 PR 上分别构建 Windows、Ubuntu 安装包，复核生成文件、离线安装、四端接续、侧栏和固定对照。Windows 额外运行 `npm run verify:self`、`npm run verify:features` 和 `node checks/ci/regression.mjs core`，覆盖工作台回放、草稿、保存恢复与窄屏功能目录。成功后按平台保留安装包和校验清单 14 天。
 
 默认分支推送、`v*` 标签和手动运行还会测试 VS Code 扩展宿主、Codex 本地市场和 Harness 技能注册，并在单独的 Windows 任务准备数据库、NestJS 和 Spring 依赖，运行 `node checks/ci/regression.mjs sql`。两组回归均要求实际运行且没有失败、跳过或待办。PR 若要验数据库，可手动触发完整工作流。CI 不使用在线模型。
 

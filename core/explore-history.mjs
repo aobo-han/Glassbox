@@ -73,6 +73,10 @@ function references(ex,feature,record){
   }
   for(const site of record.result?.sites||[]){add(site.file);direct.push(site.file)}
   for(const site of record.result?.others||[])add(site.file);
+  const trial=record.result?.experiment;
+  if(trial?.kind==='reload'&&Array.isArray(trial.resources)){
+    for(const file of trial.resources)if(typeof file==='string')add(file);
+  }
   // Keep direct evidence separate from transitive imports. Importing the
   // same utility should not group otherwise unrelated explorations.
   const evidenceFiles=[...new Set(direct)].filter(file=>files.has(file));

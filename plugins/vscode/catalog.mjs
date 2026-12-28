@@ -79,6 +79,7 @@ async function respond(m,seq){
         return {state,question:saved.question||''};
       }
       if(saved.file)state.position={file:saved.file,line:saved.line,column:saved.column};
+      if(saved.draft)state.draft=saved.question;
       if(saved.question&&!saved.draft){
         state.asked=saved.question;
         state.questionPosition=saved.questionPosition||state.position||{};

@@ -1,7 +1,7 @@
 {
   "name": "dsh-plugin-glassbox",
   "version": "0.2.0",
-  "description": "Glassbox · 在 DeepSeek Harness 里读懂当前项目的 C/C++ 代码，练习答辩和一分钟复习。",
+  "description": "在 DeepSeek Harness 里读懂自己项目的 C/C++ 代码，沿着一次输入找到决定结果的判断和调用。",
   "license": "MIT",
   "type": "module",
   "main": "./index.js",

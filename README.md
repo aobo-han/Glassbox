@@ -1,61 +1,42 @@
 # Glassbox
 
-从一次操作或一组输入出发，看懂自己的代码。找到决定结果的那几行，先猜改一个条件会发生什么，再用实际结果核对。
+**AI 帮助你创造，Glassbox 帮助你理解自己的创造。**
 
-**[下载 v0.3.0](https://github.com/aobo-han/Glassbox/releases/tag/v0.3.0)** · [VS Code 插件](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-Code.vsix) · [CLI 安装包](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/glassbox-research-0.3.0.tgz) · [合并体验包（含 C++ 示例）](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-0.3.0.zip)
+Glassbox 帮你看懂自己和团队写出来的代码，包括由 AI 实现的部分。你可以从熟悉的功能开始，不必先知道它写在哪个文件里。
+
+比如，点「保存」后页面上的数字变了。这个数字存到哪里了？关掉再打开，程序从哪里把它读回来？沿着这两次操作回到源码，你就能分清哪段代码更新了界面，哪段代码负责保存和读取。
 
 ## 日常读代码
 
-在 VS Code 里点一行，或在终端输入一个位置。两个入口用同一套本机分析解释 C/C++，不编译、不执行项目。先看改变结果的判断，再决定要不要追进另一个函数。
+目前可以用 VS Code 或命令行阅读本地 C/C++ 项目。两者都能定位函数、判断和可能的调用关系，不需要配置模型，也不会编译或运行你的程序。
 
-**VS Code 桌面版**：安装 0.3.0 的 `Glassbox-Code.vsix`，右键「用 Glassbox 讲解」。勾选「跟随光标」后，停在一行就能看对应步骤。点「查看」打开候选定义，点「← 返回」回到调用行或原来选中的几行。[查看操作截图](docs/Glassbox-Plugins.md)
+- **[VS Code 插件](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-Code.vsix)**：在「扩展 → ⋯ → 从 VSIX 安装」中选择下载的文件。打开工程，把光标放进函数，右键「用 Glassbox 讲解」。点「查看」读被调用的函数，再点「← 返回」看调用处怎样使用结果。
+- **[命令行工具](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/glassbox-research-0.3.0.tgz)**：安装 Node.js 24 后，在下载目录运行 `npm install -g ./glassbox-research-0.3.0.tgz`。进入项目目录，运行 `glassbox explain` 从入口开始，或用 `glassbox explain 文件名:行号` 定位到具体代码。
 
-**CLI**：装好 Node.js 24 后，用 `npm install -g ./glassbox-research-0.3.0.tgz` 安装本地包。在自己的工程目录中运行：
+### 用一个例子试试
 
-```sh
-glassbox explain
-glassbox explain src/main.cpp:42
-glassbox explain . calculate
-```
+解压 [v0.3.0 体验包](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-0.3.0.zip)，打开 `example` 文件夹。把 `main.cpp` 里的分数从 59 改成 60，`main` 的返回值会怎么变？
 
-不给位置时从唯一的 `main` 开始。按行号看当前函数时，输出里会给出调用者或候选定义的 `文件:行号`，可以直接传给下一次讲解。同名时会列出候选位置。已有源码仓库也可以直接运行 `node cli.mjs explain ./项目目录 src/main.cpp:42`，加 `--json` 获取结构化步骤。
+1. 从 `main.cpp:5` 的 `grade(score)` 进入 `grade.hpp`，找出决定是否及格的那一行。
+2. 回到 `main.cpp:6`，看调用者怎样使用 `grade` 的返回值。两个函数返回的数字分别代表什么？
+3. 如果分数是 `-1` 呢？先沿着这两处代码推一遍，再用自己的运行结果核对。
 
-从源码构建 0.3.0 的两个包：在仓库根目录运行 `npm ci --prefix integrations`、`npm ci --prefix plugins/vscode --ignore-scripts`、`npm run build:vscode` 和 `npm run build:cli`，在 `dist/` 里取对应文件。CLI 打包需要 Git 检出。
+在终端里也可以从 `example` 目录运行 `glassbox explain grade.hpp:3`。源码分析给出的是推断，实际执行了哪条路径需要运行验证。
 
-## 明天要答辩，今晚从哪开始？
+[插件使用说明](docs/Glassbox-Plugins.md) · [离线阅读页](docs/Glassbox-Defense.md) · [版本与下载](https://github.com/aobo-han/Glassbox/releases)
 
-挑你看 C / C++ 代码时用的那个窗口，**只装一份，不用终端**。VS Code 使用 v0.3.0，两个桌面助手和离线版仍从 [v0.2.0](https://github.com/aobo-han/Glassbox/releases/tag/v0.2.0) 下载。
+## 从操作回看代码
 
-| 平时用什么 | 点这里下载 | 怎么开始 |
-| --- | --- | --- |
-| VS Code 桌面版 | [Glassbox-Code.vsix](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-Code.vsix) | 扩展 → ⋯ → 从 VSIX 安装。把光标放在函数里或选中几行，右键 **用 Glassbox 讲解**。 |
-| DeepSeek Harness | [dsh-plugin-glassbox-0.2.0.tgz](https://github.com/aobo-han/Glassbox/releases/download/v0.2.0/dsh-plugin-glassbox-0.2.0.tgz) | 插件 → 添加插件，粘贴包的完整路径或下载链接。启用后，在输入框旁点 **答辩**。 |
-| Codex 桌面应用 | [Glassbox-Codex.zip](https://github.com/aobo-han/Glassbox/releases/download/v0.2.0/Glassbox-Codex.zip) | 完整解压，双击 **安装 Codex 插件.html**。安装后在自己的项目中新建对话，输入 `@` 选 Glassbox。 |
-| 想先离线看一下 | [Glassbox-Defense.zip](https://github.com/aobo-han/Glassbox/releases/download/v0.2.0/Glassbox-Defense.zip) | 解压后双击 **Glassbox.html**，点击「打开项目文件夹」。[离线版说明](docs/Glassbox-Defense.md) |
+本地工作台提供了一些可以实际操作的示例。比如在「拾页」里记一次阅读进度，分别看页面显示和本地存储发生了什么变化，再重开页面，核对读回的值。
 
-先选一个你明天要演示的功能，从 `main` 找到决定结果的那几行。拿一组输入，自己讲一遍变量怎么变；再点「模拟答辩」，回答一道追问。最后用「一分钟复习」试着脱稿讲出来。
-
-比如离线版的成绩判断示例：输入 59 和 60，结果为什么不同？输入 101，程序会在哪一行返回？试着指着条件说明理由，再换一组输入验证。
-
-## 启动完整工作台
-
-安装 Node.js 24，在仓库根目录运行 `node server.mjs`，打开 [本机工作台](http://127.0.0.1:43191/)。Windows 也可双击 `Start.cmd` 或 `Open-Features.cmd`。进入「功能目录」→「添加项目」选择本地源码。工作台内的「问 Codex」需要已登录的 Codex CLI。
-
-- **功能目录**：查看 C/C++ 函数和 JavaScript 事件入口，按位置核对引用。静态关系不代表代码已经执行，也不能代替编译器解析重载、宏或动态调用。
-- **运行回看**：在内置「拾页」记下阅读页数，对照页面显示和本地写入。再看一次重开时的数据从哪里来。
-- **对照实验**：先给出预测，比较原版与副本的记录。外部全栈工程需另外安装对应依赖，仅运行你信任的工程。
-
-命令行可独立使用：
-
-```sh
-node cli.mjs features
-node cli.mjs features ./path/to/project main
-node cli.mjs self contrast
-```
+在仓库根目录用 Node.js 24 运行 `node server.mjs`，打开 [本机工作台](http://127.0.0.1:43191/)。Windows 也可双击 `Start.cmd` 或 `Open-Features.cmd`。工作台的运行回看和对照实验限于已接入的项目；导入源码不会自动生成运行记录。
 
 ## 从源码构建和验证
 
-浏览器检查使用 Playwright Chromium；线程池示例需 Python 3（`python` 命令）。构建 ZIP 时，Windows 使用 `python`，其他系统使用 `python3`。
+<details>
+<summary>开发环境、打包和检查命令</summary>
+
+在 Git 检出的仓库根目录运行。需要 Node.js 24 和 Python 3。打包时 Windows 使用 `python`，其他系统使用 `python3`。线程池示例需要 `python` 命令。
 
 ```sh
 npm ci
@@ -74,7 +55,11 @@ npm run verify:features
 npm test
 ```
 
-安装包均输出到 `dist/`。[检查插件安装](docs/Glassbox-Plugins.md#从源码验证)。研究用的第三方工程检出、数据库、模型对话记录及本机缓存不随仓库分发。专项全栈测试依赖额外准备的工程与数据库。
+安装包输出到 `dist/`。只构建 VS Code 插件可以用 `npm run build:vscode`。[插件安装验证](docs/Glassbox-Plugins.md#从源码验证)
+
+也可以直接运行 `node cli.mjs explain ./项目目录`。用 `node cli.mjs features ./项目目录` 查看功能目录，或用 `node cli.mjs self contrast` 查看 Glassbox 自身的一次对照实验。工作台内的「问 Codex」需要已登录的 Codex CLI。
+
+</details>
 
 ## 许可证
 

@@ -1,23 +1,23 @@
-# 用自己的 C / C++ 项目练答辩
+# 离线阅读自己的 C/C++ 项目
 
-分发文件是 `Glassbox-Defense.zip`。解压后可选离线阅读或在助手里练习。两条路都不需要为 Glassbox 配置 API Key。
+解压 [Glassbox-Defense.zip](https://github.com/aobo-han/Glassbox/releases/download/v0.2.0/Glassbox-Defense.zip)，双击 `Glassbox.html` 即可在本机看代码。也可以把包里的技能放进项目，在桌面助手中追问。
 
 ## 先看代码
 
 1. 用 Chrome 或 Edge 打开 `Glassbox.html`。首页是示例，点「打开项目文件夹」换成自己的工程。也能用「选择文件」一起选中源文件和头文件。
-2. 从 `main` 开始，点右侧的输入、判断或调用，核对高亮行。点「查看」打开同名候选函数。点「完整文件」能看上下文，点行号可围绕那一行练习。
-3. 在下方写一个自己说不清楚的地方，或留空。点「预览答辩练习」，检查内容并删去不想分享的部分，再复制到助手的对话框。
+2. 从 `main` 开始，点右侧的输入、判断或调用，核对高亮行。点「查看」打开同名候选函数，点「完整文件」查看上下文。
+3. 想问助手时，点行号选定位置，在下方写下问题。打开预览，检查内容并删去不想分享的部分，再复制到助手的对话框。
 
 阅读页不联网、不保存源码、不运行目标程序。只在重新选择文件后读取新版本。自动过滤会跳过部分敏感行、注释和过长的行，不能识别所有隐私内容。复制的是预览框里的文字。
 
-## 直接在助手里练
+## 在桌面助手中查看同一份代码
 
 把包里的 `.agents/skills/glassbox` 复制到**项目根目录**下的同一路径。已有 `.agents` 时只合并这一项。根目录一般是含 `.git` 的目录；无 Git 时直接在放置 `.agents` 的目录开启会话。不要把整个解压目录当成自己的代码项目。
 
 | 客户端 | 可直接发送 |
 |---|---|
-| [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/skill/tool-skill/README.zh.md) | `/glassbox 我明天答辩。从 main 选一组具体输入，带我手推变量，再一次只问我一题。` |
-| [Codex](https://learn.chatgpt.com/docs/build-skills) | `$glassbox 我明天答辩。从 main 选一组具体输入，带我手推变量，再一次只问我一题。` |
+| [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/skill/tool-skill/README.zh.md) | `/glassbox 从 main 开始，选一组输入，带我看关键变量怎样变化。请标出文件和行号。` |
+| [Codex](https://learn.chatgpt.com/docs/build-skills) | `$glassbox 这个函数的返回值在哪里被用到？带我回到调用处，看看它影响了哪个判断。` |
 
 没显示时，检查项目中是否存在 `.agents/skills/glassbox/SKILL.md`，在项目根重开会话。也可以直接让助手读取该文件。[Harness 的项目目录约定](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/skill/skill-filesystem/README.zh.md)与 Codex 都支持这一路径。删除这次复制的 `glassbox` 文件夹即可卸载。
 
@@ -28,7 +28,7 @@ node .agents/skills/glassbox/scripts/read.mjs
 node .agents/skills/glassbox/scripts/read.mjs main
 ```
 
-练到能讲明白一个功能时，换一个条件试试：「先别告诉我答案。假设第一次输入就无效，哪个变量不会更新？等我答完，再指给我看哪行能验证。」如果能解释另一组输入，又能指到决定结果的那一行，就可以换到下一个功能。
+看懂一组输入后，可以换一个条件核对自己的理解。比如第一次输入就无效，哪个变量不会更新？先做个判断，再找出代码里的依据。
 
 ## 能定位到哪里
 

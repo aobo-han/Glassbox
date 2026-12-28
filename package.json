@@ -1,5 +1,6 @@
 {
   "name": "glassbox-research",
+  "description": "从一次操作或一组输入出发，理解自己和团队的代码怎样实现一个功能。",
   "version": "0.3.0",
   "type": "module",
   "private": true,

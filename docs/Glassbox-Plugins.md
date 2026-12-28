@@ -1,52 +1,64 @@
-# 用自己的代码练答辩
+# 在自己的项目里读代码
 
-在 VS Code 看代码，下载 [v0.3.0](https://github.com/aobo-han/Glassbox/releases/tag/v0.3.0)。在 DeepSeek Harness 或 Codex 里练习，下载 [v0.2.0 桌面插件](https://github.com/aobo-han/Glassbox/releases/tag/v0.2.0)。**只装其中一份即可**，不用命令行，也不用往作业项目里复制文件。
+选一个你想弄明白的功能，带着一个具体问题打开工程。比如：“这个函数返回了 0，为什么调用它的地方反而走到了失败分支？”
 
-## VS Code：选中几行就能练
+## VS Code
 
-1. 在电脑上下载 [Glassbox-Code.vsix](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-Code.vsix)，不用解压。打开 VS Code 左侧「扩展」，点顶部 **⋯ → 从 VSIX 安装…**，选刚才的文件。英文界面是 [Install from VSIX…](https://code.visualstudio.com/docs/configure/extensions/extension-marketplace#_install-from-a-vsix)。
-2. 用「文件 → 打开文件夹」打开自己的工程。打开 `.c` 或 `.cpp`，把光标放在函数里，右键 **用 Glassbox 讲解**。想看其中一个判断，就选中那几行再右键。也可以点编辑器右上角的书本图标。
-3. 在侧栏点步骤回到源码。点「查看」跳到其他文件里的候选定义；打开「谁可能用到它」找调用处。修改源码或移动光标后，点「读取光标位置」开始新一轮。
-4. 点 **模拟答辩**，先写下自己的回答，卡住再看提示。点 **一分钟复习**，按用途、例子、追问练一次口述。
+1. 下载 [Glassbox-Code.vsix](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-Code.vsix)，不用解压。在 VS Code 左侧打开「扩展」，点顶部 **⋯ → 从 VSIX 安装…**，选择下载的文件。英文界面是 [Install from VSIX…](https://code.visualstudio.com/docs/configure/extensions/extension-marketplace#_install-from-a-vsix)。
+2. 用「文件 → 打开文件夹」打开自己的工程。打开 C/C++ 文件，把光标放进函数或选中几行，右键 **用 Glassbox 讲解**。
+3. 点侧栏里的步骤定位到源码。点「查看」打开候选定义，核对参数和返回值，再点「← 返回」回到原来的调用行或选区。想知道改动可能影响谁，展开「谁可能用到它」。
 
-**0.3.0 新增**（[构建说明](../README.md#日常读代码)）：勾选「跟随光标」，停稳后自动更新本机讲解，不会自动发送给模型。切到答辩或写下问题时会暂停跟随。点「← 返回」回到刚才的调用行或选区，恢复原问题和草稿。只在同一个项目快照中保留最近十次跳转，源码改变后需重新读取。
+勾选「跟随光标」后，光标停稳就会更新本机讲解。写问题或切到练习时会暂停跟随。同一份源码下可返回最近十次跳转的位置。源码改变后，点「读取光标位置」重新开始。
 
-同一个成绩判断函数，先对照 59 和 60 的结果，再练「负数和 0 有什么区别」。下图来自 0.3.0 插件侧栏的离线测试，配色随 VS Code 主题而变。
+[查看侧栏截图](panel-explain.png) · [用体验包里的 C++ 示例试读](../README.md#用一个例子试试)
 
-| 讲解 | 模拟答辩 |
-| --- | --- |
-| ![对照分数和返回值](panel-explain.png) | ![一道边界判断题和提示](panel-practice.png) |
+### 想继续追问时
 
-三种模式都可在本机使用。需要点评时，勾选「附上回答请助手点评」，展开「问助手或复制代码材料」和「查看将分享的代码」，再选择 [VS Code 提供的聊天模型](https://code.visualstudio.com/api/extension-guides/ai/language-model)。选择后会发送预览中的文件名、源码、练习要求和问题；同一次练习继续追问时会带上最近四轮对话。没配模型也可以点「复制材料」，粘贴到 Codex 或 DeepSeek Harness。
+展开「问助手或复制代码材料」，先看「查看将分享的代码」。选区按整行计算，长段落和部分敏感行可能省略。确认后可以复制到其他助手，或选用 [VS Code 提供的聊天模型](https://code.visualstudio.com/api/extension-guides/ai/language-model)。发送时会附上预览中的文件名、代码和问题；继续追问会带上最近四轮问答。跟随光标不会自动发送代码。
 
-选区按**整行**计算，长段落或部分敏感行可能省略，发送前以预览为准。插件不会使用其他客户端的登录信息。受限工作区只看当前文件，禁用模型发送。没有右键入口时，检查编辑器右下角的语言是否为 C 或 C++。适用 VS Code 桌面版 1.96 及以上的本地文件。
+受限工作区只看当前文件，禁用模型发送。没有右键入口时，检查右下角的语言是否为 C 或 C++。插件适用于 VS Code 桌面版 1.96 及以上的本地文件。
 
-## DeepSeek Harness：从文件预览或对话开始
+## 命令行
 
-1. 复制 [插件下载链接](https://github.com/aobo-han/Glassbox/releases/download/v0.2.0/dsh-plugin-glassbox-0.2.0.tgz) 的地址。在 **插件 → 添加插件** 粘贴，点 **安装 → 立即启用**。如果网络不便，也可先下载，直接粘贴本机 `.tgz` 文件的完整路径，去掉两端引号，无需解压。
-2. 打开项目会话。在输入框旁点 **答辩**，或者预览一个本地 C/C++ 文件，在顶部点 **讲解**。选一个练习后，检查草稿，点击发送。
-3. 文件菜单会提供文件路径。要讲某几行，可以在草稿里加「只看第 20 到 32 行」。菜单拿不到编辑器选区。
+用 Node.js 24 安装 [CLI 包](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/glassbox-research-0.3.0.tgz)。在下载目录执行一次：
 
-使用 Harness 已配置的助手和项目权限。插件按 0.4.0-rc.1 的接口验证，旧版界面可能缺少入口。[插件使用说明](../plugins/harness/README.md) · [Harness 安装界面](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/client/ui-plugin-manager/README.zh.md)
+```sh
+npm install -g ./glassbox-research-0.3.0.tgz
+```
 
-## Codex：在项目对话中选 Glassbox
+例如，在[体验包](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-0.3.0.zip)的 `example` 目录里，下面三条命令分别从入口、指定行和函数名开始：
 
-1. 下载并完整解压 [Glassbox-Codex.zip](https://github.com/aobo-han/Glassbox/releases/download/v0.2.0/Glassbox-Codex.zip)，保留解压目录。双击 **安装 Codex 插件.html**，点「在 Codex 中查看插件」，在桌面应用中点「安装」。
-2. 如果浏览器没有打开应用，在安装页展开「从本地市场安装」，按提示把解压目录作为项目打开，重启 Codex，从插件目录选择 Glassbox 安装。请保留隐藏的 `.agents` 文件夹。
-3. 回到**自己的代码项目**，新建本地对话，输入 `@` 选择 **Glassbox · 代码答辩**。试试「拿一个输入，从 main 带我讲一遍，最后只问我一道题」。要讲指定文件，附上文件或说明路径与行号。
+```sh
+glassbox explain
+glassbox explain grade.hpp:3
+glassbox explain . grade
+```
 
-[Codex 插件目录说明](https://developers.openai.com/plugins/build/plugins) · [打开插件详情的链接](https://learn.chatgpt.com/docs/app/commands)
+换到自己的工程目录后，可以直接把输出中的 `文件:行号` 传给下一条命令。同名函数会列出候选位置。加 `--json` 可获取结构化步骤。
 
-## 赶时间或没有插件入口
+VS Code 和 CLI 都根据源码推断调用关系。遇到重载、宏、指针或动态调用，要对照实参、定义和实际运行结果核实。
 
-下载 [离线体验版](https://github.com/aobo-han/Glassbox/releases/download/v0.2.0/Glassbox-Defense.zip)，解压双击 **Glassbox.html**，选择自己的工程。也能使用[单项目技能](Glassbox-Defense.md)。如果之前已手动装过同名技能，可以移走当时复制的 `.agents/skills/glassbox`，避免重复出现。
+## 在桌面助手里读代码
 
-看源码只能推测执行过程。遇到同名函数、宏、指针、模板或动态调用，回到定义和实参核对。练习时把「我预计会怎样」和「我运行后看到了什么」分开讲。
+以下说明对应 [v0.2.0 已发布的桌面插件](https://github.com/aobo-han/Glassbox/releases/tag/v0.2.0)。打开自己的项目后，可以直接问：“从这个功能的入口开始，沿着一次输入找到决定结果的判断。给出文件和行号，我想自己核对。”
+
+### DeepSeek Harness
+
+在「插件 → 添加插件」粘贴 [Harness 插件](https://github.com/aobo-han/Glassbox/releases/download/v0.2.0/dsh-plugin-glassbox-0.2.0.tgz) 的下载链接或本地完整路径，点「安装 → 立即启用」。打开项目会话，预览本地 C/C++ 文件，在顶部点「讲解」。检查草稿后发送。要缩小范围，在草稿里补上行号，插件无法获取编辑器选区。[详细说明](../plugins/harness/README.md)
+
+### Codex
+
+完整解压 [Codex 插件](https://github.com/aobo-han/Glassbox/releases/download/v0.2.0/Glassbox-Codex.zip)，保留解压目录。双击「安装 Codex 插件.html」，点「在 Codex 中查看插件」，在应用内安装。没有跳转时按安装页的本地市场说明操作，保留隐藏的 `.agents` 文件夹。
+
+回到自己的项目，新建本地对话，输入 `@` 并搜索 **Glassbox**。要看指定文件，可以附上文件或说明相对路径与行号。
+
+[Codex 插件目录](https://developers.openai.com/plugins/build/plugins) · [本地插件链接](https://learn.chatgpt.com/docs/app/commands) · [离线阅读与单项目技能](Glassbox-Defense.md)
 
 ## 从源码验证
 
-开发者按 [README](../README.md#从源码构建和验证) 安装依赖并构建。三个插件共用同一套练习方式；两个桌面助手的技能由 `integrations/defense/glassbox/SKILL.md` 生成，运行 `npm run build:plugins` 同步。普通使用者跳过这一步。
+按 [README](../README.md#从源码构建和验证) 安装依赖并构建。两个桌面助手的技能由 `integrations/defense/glassbox/SKILL.md` 生成，运行 `npm run build:plugins` 同步。
 
-- `npm run test:plugins`：本地讲解、Harness 菜单以及断网 Chromium 中的侧栏与模拟模型交互。
-- `node checks/plugins/vscode.mjs`：Windows 临时环境安装 VSIX。VS Code 1.151+ 还会在隐藏的扩展宿主中核对选区和命令。
-- `node checks/plugins/codex.mjs`：在隔离配置中用本机 Codex 安装、读取示例、卸载。可在命令后传入 ZIP 解压目录以核对发布包。
+- `npm run test:plugins`：检查本机讲解、Harness 菜单、离线侧栏和模拟模型交互。
+- `npm run verify:cli`：在临时目录安装 CLI 包，检查跨文件定位和边界条件。
+- `node checks/plugins/vscode.mjs`：在 Windows 临时环境安装 VSIX。VS Code 1.151+ 还会在隐藏的扩展宿主中核对选区和命令。
+- `node checks/plugins/codex.mjs`：在隔离配置中用本机 Codex 安装、读取示例、卸载。可传入 ZIP 解压目录核对发布包。

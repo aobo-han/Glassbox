@@ -1,0 +1,28 @@
+{
+  "name": "glassbox",
+  "version": "0.2.0",
+  "description": "用当前项目的源码讲解程序、模拟答辩并准备一分钟口述提纲。",
+  "author": { "name": "Glassbox" },
+  "repository": "https://github.com/aobo-han/Glassbox",
+  "license": "MIT",
+  "keywords": ["代码讲解", "模拟答辩", "C", "C++"],
+  "skills": "./skills/",
+  "interface": {
+    "displayName": "Glassbox · 代码答辩",
+    "shortDescription": "对着自己的代码讲清一个功能，练习回答老师的追问。",
+    "longDescription": "在 Codex 中打开自己的项目，从一个实际输入出发，沿着文件和行号看数据怎样变化。可以让 Glassbox 模拟老师，一次只问一道题，等你回答后再回到代码核对。临场前，还能整理一份一分钟口述提纲。",
+    "developerName": "Glassbox",
+    "websiteURL": "https://github.com/aobo-han/Glassbox",
+    "supportURL": "https://github.com/aobo-han/Glassbox/issues",
+    "category": "Productivity",
+    "capabilities": ["Read"],
+    "brandColor": "#087458",
+    "composerIcon": "./assets/mark.svg",
+    "logo": "./assets/mark.svg",
+    "defaultPrompt": [
+      "讲解这段代码：用一组具体输入，带我从入口找到关键判断和输出，标明文件和行号。",
+      "模拟答辩：请根据当前项目一次问我一题，等我回答后再对照代码纠正。",
+      "一分钟复习：帮我整理能用自己的话讲清的提纲，标出关键代码和还没验证的地方。"
+    ]
+  }
+}

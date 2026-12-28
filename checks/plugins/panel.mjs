@@ -1,0 +1,100 @@
+// Exercise the bundled webview and both sides of its message bridge offline.
+import assert from 'node:assert/strict';
+import {existsSync,readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {runInNewContext} from 'node:vm';
+import {join} from 'node:path';
+import {chromium} from 'playwright-core';
+
+const shell=join(process.env.LOCALAPPDATA||'','ms-playwright','chromium_headless_shell-1217','chrome-headless-shell-win64','chrome-headless-shell.exe');
+const browser=await chromium.launch({headless:true,executablePath:process.env.BROWSER_EXE||(existsSync(shell)?shell:undefined)});
+try{
+  const page=await browser.newPage({viewport:{width:286,height:740},offline:true});
+  const errors=[],requests=[];
+  page.setDefaultTimeout(4500);
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('request',r=>errors.push(r.url()));
+  const code=[
+    'int passed(int score) {',
+    '  const char* note = "<script>alert(1)</script>";',
+    '  if (score < 0) return -1;',
+    '  if (score >= 60) return 1;',
+    '  return 0;',
+    '}'
+  ].join('\n');
+  const document={uri:{scheme:'file'},languageId:'cpp',fileName:'成绩.cpp',version:1,getText:()=>code};
+  const editor={document,selection:{isEmpty:true,start:{line:2,character:2},end:{line:2,character:2}}};
+  let onChange,provider,receive,copied,choose=false;
+  const buttons=new Map();
+  const model={
+    name:'离线测试',vendor:'test',maxInputTokens:9999,countTokens:async msg=>msg.length,
+    async sendRequest(messages){
+      requests.push(messages);
+      return {text:['结合第 3 行，','<img src=x> 只是纯文本。']};
+    }
+  };
+  const vscode={
+    window:{
+      activeTextEditor:editor,registerWebviewViewProvider:(_,p)=>{provider=p},
+      showQuickPick:async items=>choose?items[0]:undefined,showWarningMessage:msg=>errors.push(msg)
+    },
+    workspace:{isTrusted:true,getWorkspaceFolder:()=>null,onDidChangeTextDocument:fn=>{onChange=fn}},
+    commands:{registerCommand:(id,fn)=>buttons.set(id,fn),executeCommand:async()=>{}},
+    lm:{selectChatModels:async()=>[model]},LanguageModelChatMessage:{User:t=>t,Assistant:t=>t},
+    CancellationTokenSource:class{cancel(){} dispose(){}},
+    env:{clipboard:{writeText:async t=>{copied=t}}}
+  };
+  const require=createRequire(import.meta.url),module={exports:{}};
+  const bundle=readFileSync(new URL('../../plugins/vscode/out/extension.cjs',import.meta.url),'utf8');
+  runInNewContext(bundle,{module,Buffer,TextEncoder,TextDecoder,require:id=>id==='vscode'?vscode:require(id)});
+  module.exports.activate({subscriptions:[]});
+  const webview={onDidReceiveMessage:fn=>{receive=fn},postMessage:msg=>page.evaluate(m=>postMessage(m,'*'),msg)};
+  provider.resolveWebviewView({webview,onDidDispose:()=>{}});
+  await page.exposeFunction('sendToHost',msg=>receive(msg));
+  await page.evaluate(()=>{window.acquireVsCodeApi=()=>({postMessage:window.sendToHost})});
+  const theme=':root{--vscode-font-size:13px;--vscode-font-family:Segoe UI,sans-serif;--vscode-foreground:#282f30;--vscode-panel-border:#ddd;--vscode-descriptionForeground:#586169;--vscode-textLink-foreground:#005da9;--vscode-button-background:#0065ad;--vscode-button-foreground:#fff;--vscode-sideBar-background:white}';
+  await page.setContent(webview.html.replace('</style>',theme+'</style>'));
+  const get=id=>page.locator('#'+id);
+  const snap=async name=>{
+    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    if(process.env.GLASSBOX_SHOTS)await page.screenshot({path:join(process.env.GLASSBOX_SHOTS,'panel-'+name+'.png'),fullPage:true});
+  };
+  await get('steps').locator('button').first().waitFor();
+  assert.equal(await get('title').textContent(),'passed');
+  await snap('explain');
+  await page.locator('[data-mode=practice]').click();
+  await get('reveal').click();
+  assert.ok(await get('hint').isVisible());
+  await get('draft').fill('负数提前退出。');
+  await snap('practice');
+  await get('copy').click();
+  await get('progress').filter({hasText:'已复制'}).waitFor();
+  assert.doesNotMatch(copied,/负数提前退出/);
+  await get('include').check();
+  await get('ask').click();
+  await get('progress').filter({hasText:'取消'}).waitFor();
+  assert.equal(requests.length,0);
+  choose=true;
+  await get('ask').click();
+  await get('answer').filter({hasText:'只是纯文本'}).waitFor();
+  assert.equal(await page.locator('img').count(),0);
+  assert.match(requests[0].at(-1),/负数提前退出/);
+  await get('follow').fill('那 60 呢？');
+  await get('ask').click();
+  await get('asked').filter({hasText:'那 60 呢'}).waitFor();
+  assert.equal(requests[1].at(-1),'那 60 呢？');
+  assert.match(requests[1][1],/负数提前退出/);
+  await page.locator('[data-mode=recap]').click();
+  assert.ok(await get('minute').isVisible());
+  onChange({document,contentChanges:[{}]});
+  await get('notice').filter({hasText:'源码已更新'}).waitFor();
+  vscode.workspace.isTrusted=false;
+  editor.selection={isEmpty:false,start:{line:3,character:2},end:{line:4,character:0}};
+  await buttons.get('glassbox.explain')();
+  await get('range').filter({hasText:'所选行'}).waitFor();
+  assert.ok(await get('ask').isHidden());
+  assert.match(await get('source').textContent(),/score >= 60/);
+  assert.doesNotMatch(await get('source').textContent(),/score < 0|alert|return 0/);
+  assert.deepEqual(errors,[]);
+  console.log('PASS 窄侧栏、练习、取消发送、草稿授权、追问、纯文本显示、改动失效与受限模式');
+}finally{await browser.close()}

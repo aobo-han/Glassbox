@@ -1,0 +1,33 @@
+{
+  "name": "glassbox-code",
+  "type": "module",
+  "displayName": "Glassbox · 代码讲解与答辩",
+  "description": "在编辑器里看懂 C/C++ 函数，沿着输入、判断和调用核对源码，练习回答老师的追问。",
+  "version": "0.2.0",
+  "publisher": "aobo-han",
+  "license": "MIT",
+  "repository": {"type":"git","url":"https://github.com/aobo-han/Glassbox.git","directory":"plugins/vscode"},
+  "engines": {"vscode":"^1.96.0"},
+  "categories": ["Education","Other"],
+  "keywords": ["C","C++","code reading","答辩","Glassbox"],
+  "capabilities": {"untrustedWorkspaces":{"supported":"limited","description":"受限模式只看当前文件，不能发送给模型。"},"virtualWorkspaces":false},
+  "main": "./out/extension.cjs",
+  "contributes": {
+    "commands": [
+      {"command":"glassbox.explain","title":"用 Glassbox 讲解","icon":"$(book)"},
+      {"command":"glassbox.practice","title":"用 Glassbox 模拟答辩","icon":"$(comment-discussion)"},
+      {"command":"glassbox.refresh","title":"Glassbox: 读取光标位置","icon":"$(refresh)"}
+    ],
+    "viewsContainers":{"activitybar":[{"id":"glassbox","title":"Glassbox","icon":"icon.svg"}]},
+    "views":{"glassbox":[{"type":"webview","id":"glassbox.coach","name":"代码讲解与答辩"}]},
+    "menus":{
+      "editor/context":[
+        {"command":"glassbox.explain","when":"editorLangId == c || editorLangId == cpp","group":"1_modification@90"},
+        {"command":"glassbox.practice","when":"editorLangId == c || editorLangId == cpp","group":"1_modification@91"}
+      ],
+      "editor/title":[{"command":"glassbox.explain","when":"editorLangId == c || editorLangId == cpp","group":"navigation@88"}],
+      "view/title":[{"command":"glassbox.refresh","when":"view == glassbox.coach","group":"navigation"}]
+    }
+  },
+  "devDependencies":{"@vscode/vsce":"4.1.1"}
+}

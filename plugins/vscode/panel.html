@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="zh-CN"><head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'nonce-NONCE'; script-src 'nonce-NONCE';">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style nonce="NONCE">
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;padding:12px;line-height:1.55;color:var(--vscode-foreground);font:var(--vscode-font-size)/1.55 var(--vscode-font-family);overflow-wrap:anywhere}
+body{--line:var(--vscode-panel-border,#8885);--muted:var(--vscode-descriptionForeground);--link:var(--vscode-textLink-foreground);--hover:var(--vscode-list-hoverBackground);--green:#007456}
+.vscode-dark,.vscode-high-contrast{--green:#68dcb7}
+.bar,nav{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.bar{justify-content:space-between}
+h2,h3,p{margin:0 0 9px}
+h2{font-size:1.25em;font-weight:600}
+h3{font-size:1em;font-weight:600}
+small,.muted{font-size:.93em;color:var(--muted)}
+code,pre,h2{font-family:var(--vscode-editor-font-family,monospace)}
+button,select,textarea{font:inherit;border:1px solid transparent;border-radius:4px;color:inherit;background:none;max-width:100%;padding:5px 7px;overflow-wrap:anywhere}
+button,select,summary{cursor:pointer}
+button:hover{background:var(--hover)}
+button:disabled{cursor:default;opacity:.55}
+button:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:1px}
+.link{color:var(--link);text-align:left;padding:3px 0}
+.link:hover{text-decoration:underline;background:none}
+.primary{background:var(--vscode-button-background);color:var(--vscode-button-foreground);padding:6px 12px}
+.primary:hover{background:var(--vscode-button-hoverBackground)}
+.secondary{border-color:var(--line)}
+select,textarea{width:100%;background:var(--vscode-input-background);color:var(--vscode-input-foreground);border-color:var(--vscode-input-border,var(--line))}
+select{margin:6px 0 10px}
+textarea{resize:vertical;min-height:62px;margin:7px 0}
+textarea::placeholder{color:var(--vscode-input-placeholderForeground)}
+nav{border-bottom:1px solid var(--line);margin:3px 0 14px;gap:1px}
+nav button{padding:7px 4px;flex:auto;border-radius:0;color:var(--muted);border-bottom:2px solid transparent}
+nav button[aria-pressed=true]{color:var(--vscode-foreground);border-bottom-color:var(--green);font-weight:600}
+#notice{color:var(--muted)}
+#title{color:var(--green);margin:6px 0 0}
+.steps{list-style:none;margin:10px 0 14px;padding:0}
+.steps li{position:relative;padding:0 0 9px 16px}
+.steps li:before{position:absolute;content:'';top:12px;bottom:-12px;width:1px;background:var(--line);left:4px}
+.steps li:last-child:before{display:none}
+.steps li:after{position:absolute;content:'';top:11px;left:1px;width:5px;height:5px;border-radius:50%;background:var(--vscode-sideBar-background);border:1px solid var(--green)}
+.steps button{width:100%;display:block;text-align:left}
+.steps .link{width:auto;margin-left:8px}
+.steps span{float:right;color:var(--link);margin-left:6px}
+.steps code,.steps small{display:block;margin-top:4px;white-space:pre-wrap}
+.steps code{color:var(--green);font-size:1em}
+.steps li[hidden]{display:none}
+#include{margin:0 4px 0 0;vertical-align:middle}
+#earlier p,#asked{white-space:pre-wrap}
+#tutor{margin-top:18px;padding-top:12px;border-top:1px solid var(--line)}
+pre{max-height:210px;overflow:auto;background:var(--vscode-textCodeBlock-background);padding:8px;white-space:pre-wrap;font-size:.95em}
+summary{color:var(--link);padding:5px 0}
+#question{font-size:1.08em}
+#hint{border-left:2px solid var(--green);margin:8px 0;padding:2px 0 2px 10px}
+#answer{white-space:pre-wrap;margin:8px 0}
+#progress{font-size:.92em;color:var(--muted)}
+ol{padding-left:20px}li{padding-bottom:6px}
+</style>
+</head><body>
+<div class="bar"><span id="range" class="muted">当前编辑器</span><button id="refresh" class="link">读取光标位置</button></div>
+<p id="notice" role="status"></p>
+<section id="empty" hidden>
+  <h3>从一个函数开始</h3>
+  <p>打开 C 或 C++ 文件，把光标放进函数，点「读取光标位置」。也可以选中几行，右键选择「用 Glassbox 讲解」。</p>
+  <button class="primary" id="open">打开源码文件</button>
+</section>
+<main hidden id="lesson">
+  <h2 id="title"></h2>
+  <button class="link" id="file" title="在编辑器中定位"></button>
+  <select id="functions" aria-label="跳到其他函数"></select>
+  <nav aria-label="练习方式">
+    <button data-mode="explain">讲解</button>
+    <button data-mode="practice">模拟答辩</button>
+    <button data-mode="recap">一分钟复习</button>
+  </nav>
+  <section id="explain">
+    <p id="outline"></p>
+    <small>按行号排列，点击步骤回到源码。</small>
+    <ol id="steps" class="steps"></ol>
+    <button class="link" id="more" hidden></button>
+    <details id="callers"><summary></summary></details>
+  </section>
+  <section id="practice" hidden>
+    <p id="counter" class="muted"></p>
+    <h3 id="question"></h3>
+    <div class="bar"><button id="locate" class="link"></button><button class="link" id="reveal">看提示</button></div>
+    <p id="hint" hidden></p>
+    <textarea id="draft" maxlength="600" placeholder="先用自己的话讲一次…" aria-label="我的回答"></textarea>
+    <div class="bar"><label class="muted"><input type="checkbox" id="include">附上回答请助手点评</label><button id="next" class="secondary">下一题</button></div>
+  </section>
+  <section id="recap" hidden>
+    <h3>试着脱稿讲一分钟</h3>
+    <ol id="minute"></ol>
+  </section>
+  <section id="tutor">
+    <h3>和助手继续</h3>
+    <details id="preview"><summary>查看将分享的代码</summary><pre id="source"></pre></details>
+    <p class="muted" id="scope"></p>
+    <textarea id="follow" aria-label="给助手的问题" maxlength="600" placeholder="想问什么？可直接发送或复制到其他助手"></textarea>
+    <div class="bar">
+      <button class="primary" id="ask">选模型讲解</button>
+      <button class="secondary" id="copy">复制材料</button>
+      <button class="secondary" id="stop" hidden>停止</button>
+    </div>
+    <div id="progress" role="status"></div>
+    <details id="earlier" hidden><summary>之前的问答</summary></details>
+    <p id="asked" class="muted"></p>
+    <div id="answer" aria-live="polite"></div>
+  </section>
+</main>
+<script nonce="NONCE">
+// PANEL_SCRIPT
+</script></body></html>

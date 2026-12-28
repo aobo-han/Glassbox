@@ -2,24 +2,22 @@
 
 从一次操作或一组输入出发，看懂自己的代码。找到决定结果的那几行，先猜改一个条件会发生什么，再用实际结果核对。
 
-**[下载 C / C++ 答辩体验版](https://github.com/aobo-han/Glassbox/releases/download/v0.1.0/Glassbox-Defense.zip)** · [Release](https://github.com/aobo-han/Glassbox/releases/tag/v0.1.0) · [安装与练习说明](docs/Glassbox-Defense.md)
+**[下载 Glassbox v0.2.0](https://github.com/aobo-han/Glassbox/releases/tag/v0.2.0)** · [图形安装与练习说明](docs/Glassbox-Plugins.md)
 
 ## 明天要答辩，今晚从哪开始？
 
-解压 ZIP，双击 **Glassbox.html**，点「打开项目文件夹」。初始页面是成绩判断示例，选完自己的工程后会切换到实际源码。阅读页可离线使用，无需安装 Node.js，也不会上传或执行你的程序。
+挑你看 C / C++ 代码时用的那个窗口，**只装一份，不用终端**。
 
-1. 在左侧点 `main`，拿一组输入顺着右边的判断、循环和调用往下看。
-2. 选一个说不清楚的地方。点行号能从这一行开始练习，点同名候选可以查看定义。
-3. 点「预览答辩练习」，检查并编辑要分享的材料，再复制到你用的助手里。
+| 平时用什么 | 点这里下载 | 怎么开始 |
+| --- | --- | --- |
+| VS Code 桌面版 | [Glassbox-Code.vsix](https://github.com/aobo-han/Glassbox/releases/download/v0.2.0/Glassbox-Code.vsix) | 扩展 → ⋯ → 从 VSIX 安装。把光标放在函数里或选中几行，右键 **用 Glassbox 讲解**。 |
+| DeepSeek Harness | [dsh-plugin-glassbox-0.2.0.tgz](https://github.com/aobo-han/Glassbox/releases/download/v0.2.0/dsh-plugin-glassbox-0.2.0.tgz) | 插件 → 添加插件，粘贴包的完整路径或下载链接。启用后，在输入框旁点 **答辩**。 |
+| Codex 桌面应用 | [Glassbox-Codex.zip](https://github.com/aobo-han/Glassbox/releases/download/v0.2.0/Glassbox-Codex.zip) | 完整解压，双击 **安装 Codex 插件.html**。安装后在自己的项目中新建对话，输入 `@` 选 Glassbox。 |
+| 想先离线看一下 | [Glassbox-Defense.zip](https://github.com/aobo-han/Glassbox/releases/download/v0.2.0/Glassbox-Defense.zip) | 解压后双击 **Glassbox.html**，点击「打开项目文件夹」。[离线版说明](docs/Glassbox-Defense.md) |
 
-也可把包里的 `.agents/skills/glassbox` 复制到项目根目录下的同一路径，打开项目，新建对话：
+先选一个你明天要演示的功能，从 `main` 找到决定结果的那几行。拿一组输入，自己讲一遍变量怎么变；再点「模拟答辩」，回答一道追问。最后用「一分钟复习」试着脱稿讲出来。
 
-| 工具 | 输入 |
-| --- | --- |
-| DeepSeek Harness | `/glassbox 从 main 开始，拿一组输入带我看懂。然后每次只问一道题，等我回答。` |
-| Codex | `$glassbox 从 main 开始，拿一组输入带我看懂。然后每次只问一道题，等我回答。` |
-
-比如在成绩判断示例里，输入 59 和 60，结果为什么不同？如果输入 101，程序会在哪一行返回？试着指着条件说明理由，再换一组输入验证。
+比如离线版的成绩判断示例：输入 59 和 60，结果为什么不同？输入 101，程序会在哪一行返回？试着指着条件说明理由，再换一组输入验证。
 
 ## 启动完整工作台
 
@@ -45,6 +43,9 @@ node cli.mjs self contrast
 npm ci
 npx playwright-core install chromium
 npm ci --prefix integrations
+npm ci --prefix plugins/vscode --ignore-scripts
+npm run build:plugins
+npm run test:plugins
 npm run build:defense
 npm run verify:defense
 npm run test:features
@@ -53,7 +54,7 @@ npm run verify:features
 npm test
 ```
 
-输出在 `dist/Glassbox-Defense.zip`。研究用的第三方工程检出、数据库、模型对话记录及本机缓存不随仓库分发。专项全栈测试依赖额外准备的工程与数据库。
+安装包均输出到 `dist/`。[检查插件安装](docs/Glassbox-Plugins.md#从源码验证)。研究用的第三方工程检出、数据库、模型对话记录及本机缓存不随仓库分发。专项全栈测试依赖额外准备的工程与数据库。
 
 ## 许可证
 

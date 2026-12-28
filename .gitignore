@@ -4,6 +4,9 @@
 /reports/*
 !/reports/.gitkeep
 /dist/
+/plugins/vscode/out/
+/plugins/vscode/LICENSE
+/plugins/harness/LICENSE
 node_modules/
 __pycache__/
 *.pyc

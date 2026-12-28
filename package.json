@@ -1,6 +1,6 @@
 {
   "name": "glassbox-research",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "private": true,
   "license": "MIT",
@@ -12,6 +12,9 @@
     "self": "node cli.mjs self",
     "features": "node cli.mjs features",
     "build:defense": "node integrations/defense/build.mjs",
+    "build:vscode": "node integrations/defense/build-vscode.mjs",
+    "build:plugins": "node integrations/defense/build-plugins.mjs",
+    "test:plugins": "node --test checks/plugins/*.test.mjs && node checks/plugins/panel.mjs",
     "verify:defense": "node checks/features/portable.mjs",
     "test:features": "node --test checks/features/*.test.mjs",
     "verify:features": "node checks/features/browser.mjs",

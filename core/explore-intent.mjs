@@ -5,7 +5,7 @@
 const topics=[
   ['步骤或位置',/位置|哪一步|步骤|第\s*[一二三四五六七八九十百\d]+\s*步|position|step/i,
     /进度|位置|步骤|progress|cursor|step|focus|offset|position/i],
-  ['阅读进度',/页码|第\s*[一二三四五六七八九十百\d]+\s*[页章]|翻页|读到|上次看到|page|chapter/i,
+  ['阅读进度',/阅读进度|页码|页数|书目|第\s*[一二三四五六七八九十百\d]+\s*[页章]|翻页|读到|上次看到|page|chapter/i,
     /进度|书目|页数|阅读|progress|page|chapter/i],
   ['进度',/进度|progress/i,/进度|位置|步骤|页数|阅读|progress|cursor|step|focus|offset|position|chapter/i],
   ['收藏',/收藏|书签|星标|点亮.*星|喜欢|bookmark|favou?rite/i,/收藏|书签|星标|喜欢|bookmark|favou?rite|starred/i],
@@ -18,7 +18,7 @@ const topics=[
   ['计数',/计数|次数|积分|分数|得分|count|score/i,/计数|次数|积分|分数|得分|count|score|points/i]
 ];
 const save=/保存|记住|存下|存到|存[在到]?哪|写入|存储|持久|save|persist/i;
-export const reopen=/重开|重启|重载|刷新|(?:重新|再次?|下次|第二次|下回|又)\s*(?:打开|进|来|启动)|打开[后时]|关闭后|还在|读回|恢复|丢了|没记住|reload|reopen|refresh/i;
+export const reopen=/重开|重启|重载|刷新|(?:重新|再次?|下次|第二次|下回|又)\s*(?:打开|进|来|启动)|打开[后时]|关闭后|还在|找回|读回|恢复|丢了|没(?:有)?记住|reload|reopen|refresh/i;
 const writeName=/保存|写入|记下|记录|提交|save|store|persist|write|submit/i;
 const excluded=/保存|点击|打开|关闭|按钮|页面|功能|数据|哪里|为什么|什么|怎么|重新|刷新|之后|现在|显示|切换|输入|运行|开始|继续|查看|还是|项目|操作|一次|能否|已经|这个|那个|进行|系统|内容|当前|回到/g;
 const first=f=>f.groups[0].items[0];
@@ -131,7 +131,7 @@ export function intentFinder(features,calls,rows,js){
       if(local)cues.push(writes.length?'有写入候选':'有读取候选');
       const score=(common?6:title?5:detail?4:0)+(local?(writes.length?6:2):0)+
         (local&&writeName.test(f.name)?2:0)+(f.category==='action'?1:0);
-      choices.push({f,writes,score,cue:cues.join('，'),specific:!!(common||title||detail),hint:state.get(detail),detail});
+      choices.push({...entry,score,cue:cues.join('，'),specific:!!(common||title||detail),hint:state.get(detail),detail});
     }
     if(!choices.length)return;
     // A related control outranks an unrelated storage helper, even if we
@@ -142,8 +142,19 @@ export function intentFinder(features,calls,rows,js){
     // Generic storage evidence alone cannot tell us which object the user
     // means. A close second also requires a choice, not an arbitrary binding.
     if(!specific||next?.specific&&best.score-next.score<=2){
-      const shortlist=choices.filter(c=>c.score>=best.score-2&&c.specific===specific).slice(0,10);
-      const why=specific?'有几个可能的入口。':'还不能确定具体对象。下面仅按源码中的存储操作列出候选。';
+      const close=choices.filter(c=>c.score>=best.score-2&&c.specific===specific);
+      const shortlist=close.slice(0,10);
+      let why=specific?'有几个可能的入口。':'还不能确定具体对象。下面仅按源码中的存储操作列出候选。';
+      // Only name a common site if the very same parsed call is reachable
+      // from every candidate, including the ones beyond the display limit.
+      if(specific&&persist&&close.length>1){
+        const shared=[];
+        for(const [kind,label] of [['reads','读取'],['writes','写入']]){
+          const edge=best[kind].find(e=>close.every(c=>c[kind].includes(e)));
+          if(edge)shared.push(label+' '+edge.at.file+':'+edge.at.focus);
+        }
+        if(shared.length)why+='这些入口的源码都关联到'+shared.join('、')+'，不一定每次都执行。';
+      }
       return {text:why+'请选一处核对，或补充页面上的文字。仅凭源码不能确认实际原因。',
         sites:shortlist.map(c=>loc(c.f,first(c.f),c.f.name+' · '+c.cue))};
     }

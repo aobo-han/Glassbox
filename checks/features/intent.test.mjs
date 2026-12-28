@@ -74,12 +74,31 @@ test('同一现象对应多个功能时给可选入口，仅凭存储操作不�
   });
   const a=ex.answer('重开后草稿为什么没有了？');
   assert.equal(a.featureId,undefined);
+  assert.doesNotMatch(a.text,/都关联到/);
   assert.deepEqual(a.sites.map(s=>s.featureId),ex.features.map(f=>f.id));
   assert.match(ex.answer('哪里写入？',a.sites[1].featureId).text,/draftB/);
   const unknown=ex.answer('遥控器怎么刷新后失灵了？');
   assert.equal(unknown.featureId,undefined);
   assert.match(unknown.text,/不能确定具体对象/);
   assert.deepEqual(ex.answer('飞船为什么不发射？').sites,[]);
+});
+
+test('多个入口关联同一读写点时，说明共同的依据并让人选择入口',()=>{
+  const ex=explorer({
+    'index.html':'<button id="a">上一章</button><button id="b">下一章</button>',
+    'book.js':[
+      'function move(page){',
+      "  const before=localStorage.getItem('cursor');",
+      "  if(page!==before)localStorage.setItem('cursor',page);",
+      '}',
+      "document.querySelector('#a').onclick=()=>move(1);",
+      "document.querySelector('#b').onclick=()=>move(2);"
+    ].join('\n')
+  });
+  const answer=ex.answer('之前的页数是怎么找回来的？');
+  assert.equal(answer.featureId,undefined);
+  assert.match(answer.text,/读取 book\.js:2、写入 book\.js:3，不一定每次都执行/);
+  assert.deepEqual(answer.sites.map(s=>s.line).sort(),[5,6]);
 });
 
 test('未预置的文案片段、跨语言的登录线索与显式入口分别解析',()=>{

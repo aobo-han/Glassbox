@@ -15,7 +15,7 @@ try{
     const path=new URL(route.request().url()).pathname;
     if(path==='/')return route.fulfill({contentType:'text/html',body:
       '<button id="pick">Pick</button><main style="height:360px"></main>'});
-    if(/^\/studio\/importer\/[\w-]+\.(?:html|js)$/.test(path))
+    if(path==='/studio/digest.js'||/^\/studio\/importer\/[\w-]+\.(?:html|js)$/.test(path))
       return route.fulfill({path:fileURLToPath(new URL('../..'+path,import.meta.url))});
     return route.abort();
   });

@@ -10,20 +10,21 @@ export function point(s){
 export function flow(run,focus){
   const el=$('path');
   const steps=run?.steps||[];
-  if(!steps.length){el.innerHTML='<p class="empty">在上方作品中操作一次，查看实际经过的步骤。</p>';return}
-  const cols=Math.min(Math.max(2,Math.floor((el.clientWidth-10)/143)),6,steps.length);
-  const n=steps.length>cols?Math.ceil(steps.length/Math.ceil(steps.length/cols)):cols;
-  el.style.setProperty('--cols',n);
+  if(!steps.length){el.innerHTML='<p class="empty">操作一次作品，就能在这里逐步回看。</p>';return}
   el.innerHTML=steps.map((s,i)=>{
-    const row=Math.floor(i/n),flip=row%2,dir=i===steps.length-1?'':i%n===n-1?'south':flip?'west':'east';
-    const {color,place}=point(s);
-    return `<button data-step="${i}" class="node ${color} ${dir}" aria-pressed="${focus===i}" style="grid-row:${row+1};grid-column:${flip?n-i%n:i%n+1}" title="${esc(s.title)}">
-      <b>${i+1}</b><span>${esc(s.title)}<small>${esc(place)}</small></span></button>`;
+    const label=esc(s.title),place=esc(point(s).place);
+    return `<button data-step="${i}" class="node" aria-pressed="${focus===i}" title="${label}" aria-label="第 ${i+1} 步，${label}，${place}">
+      <b>${i+1}</b><span>${label}</span></button>`;
   }).join('');
   center(el,el.querySelector('[aria-pressed=true]'));
 }
 export function center(el,node){
   if(!node)return;
+  if(el.id==='path'){
+    const x=node.getBoundingClientRect().left-el.getBoundingClientRect().left;
+    if(x<0||x+node.offsetWidth>el.clientWidth)el.scrollLeft+=x+(node.offsetWidth-el.clientWidth)/2;
+    return;
+  }
   const y=node.getBoundingClientRect().top-el.getBoundingClientRect().top;
   if(y<0||y+node.offsetHeight>el.clientHeight)el.scrollTop+=y-el.clientHeight/2+node.offsetHeight/2;
 }
@@ -53,12 +54,15 @@ export function inspect(project,run,i,extras=true){
         (shared?'多处更新都经过这里 · ':'')+esc(v.file+':'+v.line)+'</button>';
     }).join(''):'';
   return `<div class="section">
-    <div class="bar"><span class="kind ${color}">${icon(symbol,15)} ${esc(place)}</span><span class="push"></span><span class="muted">第 ${i+1} / ${run.steps.length} 步</span></div>
-    <h1>${esc(s.title)}</h1><p>${esc(s.detail)}</p>
+    <div class="stepSummary">
+      <div class="bar"><span class="kind ${color}">${icon(symbol,15)} ${esc(place)}</span><span class="push"></span><span class="muted">${run.recorded?'实录 · ':''}第 ${i+1} / ${run.steps.length} 步</span></div>
+      ${run.sample?'<div class="sampleLabel">示例回放：'+esc(run.title)+'</div>':''}
+      <h1>${esc(s.title)}</h1><p>${esc(s.detail)}</p>
+    </div>
     ${Number.isFinite(s.elapsedMs)?`<small>记录开始后 +${s.elapsedMs} ms ${s.parent&&extras?` · <button class="quiet" data-step="${s.parent-1}">查看关联步骤 ${s.parent}</button>`:''}</small>`:''}
-    ${data.length?`<h3>运行数据 <small>已观察</small></h3>
+    ${data.length?`<h3>运行数据</h3>
     <dl>${data.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd class="${v===false?'no':v===true?'yes':''}">${esc(show(v))}</dd></div>`).join('')}</dl>`:''}
-    <div class="bar heading"><h3>关联源码</h3><div class="push"></div><button data-file="${esc(s.file)}" data-at="${s.line}" class="quiet">完整文件 ${icon('expand',14)}</button></div>
+    <div class="bar heading"><h3>关联源码</h3><div class="push"></div><button data-file="${esc(s.file)}" data-at="${s.line}" class="quiet">查看文件 ${icon('expand',14)}</button></div>
     <div class="codeframe"><div class="codelabel">${icon('file',14)} ${esc(s.file)}<span class="push"></span><span>${s.line?'L'+s.line:''}</span></div>
     <div class="code">${snippet(project,s.file,s.line)}</div></div>
     ${via}

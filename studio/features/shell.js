@@ -3,7 +3,8 @@ import {icon as studioIcon} from '../shared.js';
 const glyphs={
  'folder-tree':'M4 3v14a2 2 0 0 0 2 2h4M4 7h6m0-3h9v6h-9zM10 16h9v6h-9z',
  'pencil':'M4 15 16 3l5 5-12 12-6 1zM13 6l5 5',
- 'chevrons-up-down':'m8 8 4-4 4 4M8 16l4 4 4-4',
+ 'message':'M21 14a4 4 0 0 1-4 4H9l-6 4V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4zM8 9h8m-8 4h5',
+ 'folder-closed':'M3 18V6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z',
  'chevron-right':'m9 6 6 6-6 6',
  'arrow-up-right':'M5 19 19 5H7m12 0v12',
  plus:'M12 4v16M4 12h16',
@@ -40,9 +41,7 @@ export function createShell(){
 <main lang="zh-CN">
  <div id="gr-top">
   <header>
-    <div class="brand"><img src="/glassbox/mark.svg" width="25" height="25" alt="">Glassbox</div>
-    <div class="project"><select id="gr-project" aria-label="切换目录项目"></select><i data-glyph="chevrons-up-down"></i></div>
-    <button id="gr-add" type="button" class="action" aria-expanded="false" aria-controls="gr-actions" aria-label="添加文件或项目"><i data-glyph="plus"></i><span class="caption">添加项目</span></button>
+    <div class="brand" tabindex="-1" autofocus><img src="/glassbox/mark.svg" width="26" height="26" alt="">Glassbox</div>
     <nav id="gr-nav" aria-label="查看方式">
       <button type="button" data-view="tree"><i data-glyph="folder-tree" aria-hidden="true"></i>功能目录</button>
       <button type="button" data-view="code" hidden><i data-glyph="code-xml" aria-hidden="true"></i>源码</button>
@@ -51,8 +50,13 @@ export function createShell(){
       <button type="button" data-view="threads"><i data-glyph="gantt-chart" aria-hidden="true"></i>线程图</button>
     </nav>
 
-    <button id="gr-back" type="button" class="action" aria-label="返回工作台"><i data-glyph="back"></i><span class="caption">工作台</span></button>
+    <button id="gr-back" type="button" class="action"><i data-glyph="back"></i>返回工作台</button>
   </header>
+  <div class="project-row">
+    <div class="project"><select id="gr-project" aria-label="切换目录项目" title="切换项目"></select><i data-glyph="chevron-down"></i></div>
+    <span id="gr-count" hidden></span>
+    <button id="gr-add" type="button" class="action" aria-expanded="false" aria-controls="gr-actions" aria-label="添加文件或项目"><i data-glyph="plus"></i>添加项目</button>
+  </div>
   <div id="gr-actions" class="bar" hidden>
     <button type="button" class="action" id="gr-workspace" hidden></button>
     <button id="gr-chooseFiles" class="action"><i data-glyph="file"></i>选择文件</button>
@@ -64,17 +68,17 @@ export function createShell(){
     <span class="status">在本机读取，提问前可确认发送范围。</span>
   </div>
   <form id="gr-chat">
+    <div id="gr-bread" aria-label="提问范围" hidden></div>
     <div id="gr-composer">
-      <span class="caret" aria-hidden="true">❯</span>
-      <span id="gr-context"></span>
-      <input id="gr-question" placeholder="提问，或输入「画架构图」「转成线程图」…" aria-label="向当前项目、目录或代码提问" maxlength="600" autocomplete="off">
+      <i data-glyph="message"></i>
+      <span id="gr-context" class="sr-only"></span>
+      <input id="gr-question" title="直接提问，或输入「画架构图」「转成线程图」" aria-label="向当前项目、目录或代码提问" aria-describedby="gr-context" maxlength="600" autocomplete="off">
       <button type="button" id="gr-defense" aria-haspopup="dialog" aria-controls="gr-practice" title="预览提问和相关源码，复制到 DeepSeek Harness 或 Codex">答辩练习</button>
       <button type="submit" id="gr-send"><span>发送</span><i data-glyph="arrow-up" aria-hidden="true"></i></button>
     </div>
     <span id="gr-note" role="status" hidden></span>
   </form>
   <div class="bar" id="gr-level" hidden role="status"></div>
-  <div id="gr-bread" aria-label="当前位置"></div>
   <div id="gr-filterbar" class="bar" hidden>
     <div id="gr-kinds" class="bar" hidden></div>
     <input id="gr-filter" type="search" placeholder="查找功能、函数或文件" aria-label="查找功能、函数或文件" maxlength="120" autocomplete="off">

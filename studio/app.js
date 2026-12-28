@@ -190,9 +190,9 @@ async function mount(p,snapshot,autoExplore=false,initialRun=null){
   runs=p.offline?structuredClone(snapshotRuns(snapshot)):workspace.get(key(p));focus=0;
   $('name').textContent=p.name;$('liveName').textContent=p.name;
   $('revision').textContent=(p.offline?'保存版本 ':'版本 ')+p.version.slice(0,8);
-  $('revision').title=p.version;
-  $('notice').textContent=confirmAnalysis(p)?'提问前将确认是否发送相关源码':'GPT-6 Luna · 中等推理';
-  $('question').value='';$('projectArea').replaceChildren();$('stage').classList.remove('expanded');
+  $('project').title=p.name+' · '+$('revision').textContent;
+  $('notice').textContent=confirmAnalysis(p)?'首次提问前会请你确认是否发送相关源码':'由 Codex 结合源码和操作记录回答';
+  $('question').value='';$('projectArea').replaceChildren();
   page('live');update();
   const hooks={
     savedRuns:p.offline?runs:null,
@@ -304,11 +304,12 @@ function update(){
   const origin={manual:'手动 · ',agent:'Agent · ',page:'页面 · ',mixed:'请求重叠 · '};
   $('runs').replaceChildren(...runs.map(r=>new Option((r.sample?'示例 · ':r.recorded?'实录 · ':when(r.time)+' · ')+(origin[r.liveSource]||'')+r.title,r.id,false,r===run)));
   if(!run)$('runs').append(new Option('等待一次操作',''));
-  $('liveName').textContent=project.id==='manyu'&&run?.sample?'点击登录，记录新路径':project.name;
+  $('liveName').textContent=project.id==='manyu'&&run?.sample?'点击「登录」，记录你自己的操作':project.name;
   $('compare').disabled=runs.length<2;
   for(const id of ['runs','prev','next','play','question','save','source'])$(id).disabled=!run;
   $('ask').disabled=!run||!!question;
-  $('count').textContent=(run?.steps.length||0)+' 步'+(run?.events?' · 已折叠 '+(run.total-run.steps.length):'');
+  const total=run?.steps.length||0;
+  $('count').textContent=total+' 步'+(run?.total>total?' · 已折叠 '+(run.total-total):'');
   flow(run,focus);step(focus,false);renderChat(run,question);renderPage();
 }
 function select(id,i,seek=true){
@@ -378,19 +379,30 @@ $('refresh').onclick=async()=>{
   picker.reset();
   try{await instance?.reload()}catch(e){warn(e)}
 };
-$('expand').onclick=()=>$('stage').classList.toggle('expanded');
+function zoom(expanded){
+  $('stage').classList.toggle('expanded',expanded);
+  $('expand').title=expanded?'还原作品':'放大作品';
+  $('expand').setAttribute('aria-label',$('expand').title);
+  $('expand').setAttribute('aria-pressed',String(expanded));
+}
+function details(open){
+  const button=$('toggleDetails');
+  button.setAttribute('aria-expanded',String(open));
+  button.title=open?'收起详情':'展开详情和提问';
+  button.setAttribute('aria-label',button.title);
+}
+$('toggleDetails').onclick=()=>details($('toggleDetails').getAttribute('aria-expanded')!=='true');
+$('expand').onclick=()=>zoom(!$('stage').classList.contains('expanded'));
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'&&!$('modal').open)$('stage').classList.remove('expanded');
+  if(e.key==='Escape'&&!$('modal').open&&$('stage').classList.contains('expanded'))zoom(false);
 });
-let lastWidth=0;
-new ResizeObserver(([{contentRect}])=>{
-  if(contentRect.width&&contentRect.width!==lastWidth){lastWidth=contentRect.width;flow(run,focus)}
-}).observe($('path'));
+new ResizeObserver(()=>center($('path'),$('path').querySelector('[aria-pressed=true]'))).observe($('path'));
 
 function page(next){
   picker.cancel();stop();view=next;
+  if($('toggleDetails').getAttribute('aria-expanded')==='false')details(true);
   if(exploration?.phase==='done')$('toggleExplore').textContent=next==='atlas'?'返回现场':'查看地图';
-  $('stage').classList.remove('expanded');
+  if($('stage').classList.contains('expanded'))zoom(false);
   document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b.dataset.view===next?'page':'false'));
   document.querySelectorAll('.page').forEach(p=>p.hidden=p.id!==next);
   $(next).scrollTop=0;renderPage();

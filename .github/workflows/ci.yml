@@ -55,6 +55,12 @@ jobs:
       - run: node checks/plugins/panel.mjs
       - run: node checks/plugins/exploration.mjs
       - run: npm test
+      - name: Verify workbench playback, drafts and saved evidence
+        if: runner.os == 'Windows'
+        run: npm run verify:self
+      - name: Verify feature directory and mobile navigation
+        if: runner.os == 'Windows'
+        run: npm run verify:features
 
       - name: Install optional React fixture from its lockfile
         if: runner.os == 'Windows'

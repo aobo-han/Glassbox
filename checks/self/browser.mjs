@@ -89,6 +89,32 @@ try{
   }
   await page.goto(origin);
   await locate('#projectArea iframe').waitFor();
+  const account=page.frameLocator('#projectArea iframe').locator('#account');
+  await account.fill('draft');
+  await locate('#question').fill('这一步读到了什么？');
+  const before=await locate('#projectArea').boundingBox();
+  const selected='#path [aria-pressed=true]';
+  const step=await locate(selected).getAttribute('data-step');
+  await locate('#toggleDetails').click();
+  assert((await locate('#projectArea').boundingBox()).width>before.width);
+  await locate('#expand').click();
+  assert.equal((await locate('#stage').boundingBox()).width,1440);
+  await page.keyboard.press('Escape');
+  assert(await locate('#detailsPanel').isHidden());
+  await locate('#toggleDetails').click();
+  assert.equal(await account.inputValue(),'draft');
+  assert.equal(await locate('#question').inputValue(),'这一步读到了什么？');
+  assert.equal(await locate(selected).getAttribute('data-step'),step);
+  await locate('#question').focus();
+  await page.setViewportSize({width:390,height:844});
+  await page.waitForFunction(()=>{
+    const path=document.querySelector('#path').getBoundingClientRect();
+    const node=document.querySelector('#path [aria-pressed=true]').getBoundingClientRect();
+    return node.width>0&&node.left>=path.left-1&&node.right<=path.right+1;
+  });
+  assert(await locate('#ask').evaluate(b=>b.getBoundingClientRect().top>=0&&b.getBoundingClientRect().bottom<=innerHeight));
+  await page.setViewportSize({width:1440,height:960});
+  console.log('PASS 收起详情与放大还原保留作品输入、提问草稿、回放位置，390px 可见选中步骤和提问入口');
   await locate('#project').click();
   const catalog=page.waitForResponse(origin+'/api/studio/self');
   await locate('[data-project=self]').click();

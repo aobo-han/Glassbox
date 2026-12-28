@@ -64,6 +64,11 @@ export async function showFeatures(host){
    if(!busy)btn(panel,'link','清空对话',()=>{s.reply=null;s.history=[];showReply()});
  }
  dialog.oncancel=e=>{e.preventDefault();close()};
+ dialog.onkeydown=e=>{
+   if(e.key!=='Escape'||e.isComposing||practice.open||e.defaultPrevented)return;
+   if(!$('rename').hidden){e.preventDefault();cancelRename()}
+   else if(!$('actions').hidden){e.preventDefault();toggleAdd(false);$('add').focus()}
+ };
  async function live(record,index){
    const p=s.project;
    if(!canRun(p))return close();
@@ -105,7 +110,7 @@ export async function showFeatures(host){
    busy?.abort();busy=null;
    loaded.set(p.id,p);s=next;cache.delete(key(p));cache.set(key(p),s);
    if(cache.size>8)cache.delete(cache.keys().next().value);
-   projectOptions();$('actions').hidden=true;$('add').setAttribute('aria-expanded','false');
+   projectOptions();toggleAdd(false);dialog.scrollTop=0;
    $('filter').value='';
    input.readOnly=false;input.value=s.draft;input.oninput();commit();
    if(s.special&&!s.tests.length)runTests();
@@ -196,11 +201,16 @@ export async function showFeatures(host){
    commit();
    try{localStorage.setItem(s.storageKey,JSON.stringify([...s.labels]))}catch{message('名称已修改，本机暂时不能保存。')}
  }
- $('rename').onsubmit=rename;$('abort').onclick=()=>$('rename').hidden=true;
+ function cancelRename(){
+   $('rename').hidden=true;message('');
+   $('tree').querySelector('[aria-pressed=true]')?.focus();
+ }
+ $('rename').onsubmit=rename;$('abort').onclick=cancelRename;
  $('project').onchange=()=>activate($('project').value).catch(e=>{projectOptions();warn(e)});
- $('add').onclick=()=>{
-   $('actions').hidden=!$('actions').hidden;$('add').setAttribute('aria-expanded',!$('actions').hidden);
- };
+ function toggleAdd(open){
+   $('actions').hidden=!open;$('add').setAttribute('aria-expanded',String(open));
+ }
+ $('add').onclick=()=>toggleAdd($('actions').hidden);
  for(const which of ['Files','Folder','Pack']){
    const field=$(which.toLowerCase());
    $('choose'+which).onclick=async()=>{
@@ -291,7 +301,7 @@ export async function showFeatures(host){
      if(active&&canRun(s.project))btn(links,'runButton','回到原操作',()=>live(active,Math.max(0,active.steps.findIndex(st=>st.file===s.item?.file&&st.line===(s.ref?.line||s.item?.focus)))));
    }
    if(canRun(s.project)){
-     const b=btn(links,'action on','打开运行现场',()=>live());b.id='gr-previous';
+     const b=btn(links,'action on','在工作台运行',()=>live());b.id='gr-previous';
    }else if(s.project.sourceOnly&&(!s.workspace?.matched||s.workspace.reason))links.append(make('span','status',s.workspace?.reason||'仅分析源码。启动时绑定本机工程目录，可在这里运行 Node.js 测试。'));
    links.hidden=!links.childElementCount;
  }
@@ -339,7 +349,9 @@ export async function showFeatures(host){
    unwatch?.();unwatch=null;
    const code=s.view==='code';
    if(s.t>=rowsOf(s).length&&rowsOf(s).length)s.t=0;
-   $('context').textContent='@'+scope(s);
+   $('context').textContent='提问范围：'+scope(s);
+   input.placeholder=s.item?'这段代码做了什么？':s.path.length?'这一步是怎么做的？':
+     s.project.id==='reading'?'例如：进度存在哪？':'问问这个项目…';
    $('nav').querySelectorAll('button').forEach(b=>{
      b.hidden=b.dataset.view==='code'&&!s.item||b.dataset.view==='tests'&&!canTest(s);
      b.setAttribute('aria-pressed',b.dataset.view===s.view);

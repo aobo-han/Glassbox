@@ -33,3 +33,40 @@
   #modules .dep-source{flex-wrap:wrap;gap:4px}
   #modules .dep-source b{max-width:100%;width:100%}
 }
+
+#history h3{display:flex;align-items:baseline;gap:10px;margin:24px 0 8px;font-size:16px}
+#history h3 small{margin:0;font-size:13px}
+#history p{margin-bottom:8px;font-size:13px;color:var(--muted)}
+#history .empty{padding:2px 0 8px;text-align:left;font-size:14px}
+#history .record{padding:4px 0;border-top:1px solid var(--line);border-bottom:0;gap:4px;flex-wrap:nowrap}
+#history .record button:first-child{
+  display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 14px;align-items:center;
+  padding:10px 8px;margin-left:-8px;overflow-wrap:anywhere
+}
+#history .record strong{font-size:15px;font-weight:600}
+#history .record strong span{font-size:13px;color:var(--muted);font-weight:400;margin-left:6px}
+#history .record small{display:flex;flex-wrap:wrap;gap:1px 12px;margin:0;grid-column:1;font-size:13px}
+#history .record small span{font:inherit}
+#history .record .version{grid-column:1;font-weight:400;font-size:13px}
+#history .version:not(.no){color:var(--muted)}
+#history .version code{font:12px var(--mono)}
+#history .record .open{
+  grid-column:2;grid-row:1/4;display:inline-flex;align-items:center;gap:5px;
+  color:var(--accent);font-size:14px;white-space:nowrap
+}
+#history [data-recent] .open{grid-row:1/3}
+#history .record .square{width:36px;height:36px;flex:none;color:var(--muted)}
+#history [data-export]:hover{color:var(--accent);background:var(--mint)}
+#history [data-remove]:hover{color:#ae4728;background:#fff3ee}
+@container(max-width:680px){
+  #history h3{margin-top:18px}
+  #history .record{gap:0}
+  #history .record button:first-child{column-gap:6px}
+  #history .record [data-load] strong,#history .record [data-load] small{grid-column:1/-1}
+  #history .record [data-load] .open{grid-row:3}
+  #history .record .open{font-size:13px;gap:3px}
+  #history .record small,#history .record .version{font-size:12px}
+}
+@container(max-width:330px){
+  #history .open svg{display:none}
+}

@@ -17,22 +17,28 @@
 <body>
 <header>
   <div class="identity"><img width="29" height="29" src="/glassbox/mark.svg" alt="">Glassbox</div>
-  <button id="project" class="project" aria-label="切换项目"><span id="name">打开项目</span><i data-icon="down"></i></button>
-  <nav aria-label="工作台">
-    <button data-view="live" aria-current="page">运行现场</button>
-    <button id="features" type="button">功能目录</button>
-    <button id="atlasNav" data-view="atlas" hidden>业务地图</button>
-    <button data-view="trace">数据流</button>
-    <button data-view="map">关系图谱</button>
-    <button data-view="lab">对照实验</button>
-    <button data-view="history">探索记录</button>
-  </nav>
+  <button id="project" class="project" aria-label="切换项目" aria-haspopup="dialog"><span id="name">打开项目</span><i data-icon="down"></i></button>
   <div class="tools">
-    <button id="open" title="打开本地项目" aria-label="打开本地项目"><i data-icon="folder"></i><span>打开项目</span></button>
-    <button id="save" title="保存探索" aria-label="保存探索"><i data-icon="save"></i><span>保存</span></button>
+    <button id="open" title="打开本地项目" aria-label="打开本地项目" aria-haspopup="dialog"><i data-icon="folder"></i><span>打开项目</span></button>
+    <button id="save" class="primary" title="保存探索" aria-label="保存探索"><i data-icon="save"></i><span>保存</span></button>
     <button id="help" class="square" title="工作台帮助" aria-label="工作台帮助"><i data-icon="help" data-size="20"></i></button>
   </div>
 </header>
+<div class="rail">
+  <nav aria-label="工作台">
+    <button data-view="live" aria-label="运行现场" aria-current="page"><i data-icon="browser" data-size="21"></i><span><span class="qualifier">运行</span>现场</span></button>
+    <button id="features" type="button" aria-label="功能目录" aria-haspopup="dialog"><i data-icon="book" data-size="21"></i><span><span class="qualifier">功能</span>目录</span></button>
+    <button id="atlasNav" data-view="atlas" aria-label="业务地图" hidden><i data-icon="pin" data-size="21"></i><span><span class="qualifier">业务</span>地图</span></button>
+    <button data-view="trace"><i data-icon="activity" data-size="21"></i>数据流</button>
+    <button data-view="map" aria-label="关系图谱"><i data-icon="map" data-size="21"></i><span><span class="qualifier">关系</span>图谱</span></button>
+    <button data-view="lab" aria-label="对照实验"><i data-icon="flask" data-size="21"></i><span><span class="qualifier">对照</span>实验</span></button>
+    <button data-view="history" aria-label="探索记录"><i data-icon="clock" data-size="21"></i><span><span class="qualifier">探索</span>记录</span></button>
+  </nav>
+  <div class="observer">
+    <i data-icon="inspect" data-size="20"></i>
+    <button id="watchAction" aria-pressed="false" title="观察点击工作台按钮后，哪些代码更新了画面">观察工作台</button>
+  </div>
+</div>
 <main>
   <div id="desk">
     <div id="exploring" hidden>
@@ -42,7 +48,7 @@
     <section id="live" class="page">
       <div id="stage">
         <div class="chrome">
-          <i data-icon="browser"></i>
+          <span class="stageState" id="stageState">作品</span>
           <span id="liveName"></span>
           <div class="push"></div>
           <button id="pickChange" hidden aria-pressed="false" title="从作品里点选，查看这次更新的代码">点选变化</button>
@@ -57,11 +63,10 @@
     </section>
     <section class="flow" aria-label="操作记录">
       <div class="context">
-        <h2>操作回放</h2>
+        <h2>回放</h2>
         <select aria-label="切换操作记录" id="runs"></select>
         <button id="compare" title="比较两次操作" aria-label="比较两次操作"><i data-icon="swap"></i><span>比较</span></button>
         <div class="push"></div>
-        <button id="watchAction" aria-pressed="false" title="观察点击工作台按钮后，哪些代码更新了画面">观察工作台</button>
         <span id="revision"></span>
         <div class="transport" role="group" aria-label="回放控制">
           <button id="switchChain" hidden>全部步骤</button>
@@ -83,8 +88,8 @@
   </div>
   <aside id="detailsPanel" aria-label="步骤详情和追问">
     <div class="modes">
-      <button data-mode="inspect" aria-pressed="true"><i data-icon="inspect"></i>步骤详情</button>
-      <button data-mode="chat" aria-pressed="false"><i data-icon="spark"></i>追问</button>
+      <button data-mode="inspect" aria-pressed="true">步骤详情</button>
+      <button data-mode="chat" aria-pressed="false">追问</button>
       <div class="push"></div>
       <button id="source" class="square" title="浏览项目源码" aria-label="浏览项目源码"><i data-icon="code"></i></button>
     </div>
@@ -92,9 +97,9 @@
     <div id="chat" hidden></div>
     <form id="form">
       <div class="composer">
-        <textarea rows="2" id="question" placeholder="这一步，你想问什么？" aria-label="提问" aria-describedby="topic notice" maxlength="500" required></textarea>
+        <div id="topic"></div>
         <div class="bar">
-          <span id="topic"></span><div class="push"></div>
+          <textarea rows="1" id="question" placeholder="问问这一步…" aria-label="提问" aria-describedby="topic notice" maxlength="500" required></textarea>
           <button id="cancel" type="button" hidden>停止</button>
           <button id="ask" class="primary square" aria-label="发送问题" title="发送问题"><i data-icon="upArrow"></i></button>
         </div>
@@ -103,7 +108,7 @@
     </form>
   </aside>
 </main>
-<dialog id="modal"><div class="bar"><h2 id="modalTitle"></h2><div class="push"></div><button class="square" id="dismiss" aria-label="关闭"><i data-icon="close"></i></button></div>
+<dialog id="modal" aria-labelledby="modalTitle"><div class="bar"><h2 id="modalTitle"></h2><div class="push"></div><button class="square" id="dismiss" aria-label="关闭"><i data-icon="close"></i></button></div>
 <div id="content"></div></dialog>
 <input id="dir" type="file" webkitdirectory multiple hidden>
 <input id="packInput" type="file" accept=".json" hidden>

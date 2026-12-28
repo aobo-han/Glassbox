@@ -55,15 +55,20 @@ export function inspect(project,run,i,extras=true){
     }).join(''):'';
   return `<div class="section">
     <div class="stepSummary">
-      <div class="bar"><span class="kind ${color}">${icon(symbol,15)} ${esc(place)}</span><span class="push"></span><span class="muted">${run.recorded?'实录 · ':''}第 ${i+1} / ${run.steps.length} 步</span></div>
-      ${run.sample?'<div class="sampleLabel">示例回放：'+esc(run.title)+'</div>':''}
-      <h1>${esc(s.title)}</h1><p>${esc(s.detail)}</p>
+      <div class="bar stepMeta">
+        <span class="kind ${color}">${icon(symbol,15)} ${esc(place)}</span>
+        <span>${run.sample?'示例 · ':run.recorded?'实录 · ':''}<span class="muted">第 ${i+1} / ${run.steps.length} 步</span></span>
+      </div>
+      <h1>${esc(s.title)}</h1>
+      <p>${esc(s.detail)}</p>
     </div>
     ${Number.isFinite(s.elapsedMs)?`<small>记录开始后 +${s.elapsedMs} ms ${s.parent&&extras?` · <button class="quiet" data-step="${s.parent-1}">查看关联步骤 ${s.parent}</button>`:''}</small>`:''}
-    ${data.length?`<h3>运行数据</h3>
-    <dl>${data.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd class="${v===false?'no':v===true?'yes':''}">${esc(show(v))}</dd></div>`).join('')}</dl>`:''}
-    <div class="bar heading"><h3>关联源码</h3><div class="push"></div><button data-file="${esc(s.file)}" data-at="${s.line}" class="quiet">查看文件 ${icon('expand',14)}</button></div>
-    <div class="codeframe"><div class="codelabel">${icon('file',14)} ${esc(s.file)}<span class="push"></span><span>${s.line?'L'+s.line:''}</span></div>
+    ${data.length?`<details class="runValues" ${data.length<=3?'open':''}>
+      <summary>运行数据 <small>${data.length} 项</small>${icon('down',16)}</summary>
+      <dl>${data.map(([k,v])=>`<div><dt>${esc(k)}</dt><dd class="${v===false?'no':v===true?'yes':''}">${esc(show(v))}</dd></div>`).join('')}</dl>
+    </details>`:''}
+    <div class="codeframe">
+    <button class="codelabel" data-file="${esc(s.file)}" data-at="${s.line}">${icon('file',15)} <span>${esc(s.file)}</span><span class="sourceLink">查看源码 ${icon('expand',14)}</span></button>
     <div class="code">${snippet(project,s.file,s.line)}</div></div>
     ${via}
     ${extras?`<div class="bar extras"><button data-map="${esc(s.file)}">${icon('map')} 关联功能</button><button data-go="lab" ${run.options?.length?'':'disabled'}>${icon('flask')} 试着改一处</button></div>`:''}</div>`;

@@ -3,8 +3,8 @@
 body #paper .snapshot{padding-top:37px}
 html,body,.stage,#site{height:100%;min-height:0;width:100%}
 .stage{flex:1 0 100%}
-body #site{display:grid;grid-template-columns:41% 59%}
-body #cover{display:block;height:auto;background-position:40% 54%}
+body #site{display:grid;grid-template-columns:45% 55%}
+body #cover{display:block;height:auto;background-position:48% 50%}
 body #paper #content{width:min(80%,346px);padding:14px 0}
 body #cover .wordmark{font-size:21px;top:19px;left:20px}
 body #cover .wordmark span{display:none}
@@ -19,11 +19,13 @@ body #paper .examples,body #paper .examples button{font-size:12px}
 body #paper .examples{margin-top:10px}
 @media(max-width:530px){
  body #site{display:flex;flex-direction:column}
- body #cover{flex:0 0 84px;background-position:40% 42%}
+ body #cover{flex:0 0 84px;background-position:40% 32%}
  body #cover .wordmark{background:#fffef5e8;border-radius:8px;padding:1px 9px 1px 4px;top:14px;left:14px;font-size:17px}
  body #paper .sub,body #cover .byline{display:none}
- body #paper #content{width:88%}
- body #paper #login h1{font-size:21px}
+ body #paper #content,body #paper .snapshot{width:88%}
+ body #paper .snapshot{padding:12px 0}
+ body #paper #login h1,body #paper .snapshot h1{font-size:21px}
+ body #paper .snapshot .examples{display:none}
  body #paper label{margin:7px 0 4px}
  body #paper .field{height:36px}
  body #paper .primary{margin-top:12px;height:36px}

@@ -52,14 +52,22 @@ export function loginEvidence({id,projectId,version,steps}){
   return {id,projectId,version,events};
 }
 export async function demo(){return api('/api/studio/login')}
-export function mount(container,project,{onRun,onError,onResume}){
+export function mount(container,project,{onRun,onError,onResume,onReview}){
   const frame=document.createElement('iframe');
   frame.title='漫屿旅行手记登录页';frame.src='/embedded';
   let started;
   const ready=new Promise(resolve=>{started=resolve});
+  // The embedded page owns the live form and can restore it without a new run.
+  const reviewState=new MutationObserver(()=>onReview?.(!!frame.contentDocument?.querySelector('#resumeLive:not([hidden])')));
   async function message(event){
     if(event.origin!==location.origin||event.source!==frame.contentWindow)return;
-    if(event.data?.type==='manyu-ready')return started();
+    if(event.data?.type==='manyu-ready'){
+      reviewState.disconnect();
+      const resume=frame.contentDocument?.getElementById('resumeLive');
+      if(resume)reviewState.observe(resume,{attributes:true,attributeFilter:['hidden']});
+      onReview?.(!!resume&&!resume.hidden);
+      return started();
+    }
     if(event.data?.type==='resume')return onResume();
     if(event.data?.type!=='manyu')return;
     if(!event.data.id)return onError('本次操作没有完整记录，请重新登录。');
@@ -83,7 +91,7 @@ export function mount(container,project,{onRun,onError,onResume}){
         filled:fields['口令已填写'],name:'林夏',error:kind==='empty'?'请把账号和口令都填上。':'账号或口令不匹配，请再试一次。'};
       frame.contentWindow.postMessage({type:'review',snapshot},location.origin);
     },
-    destroy(){window.removeEventListener('message',message);frame.remove()},
+    destroy(){reviewState.disconnect();window.removeEventListener('message',message);frame.remove()},
     async experiment(run,optionId,expected){
       const r=await api('/api/studio/contrast',{id:run.id,optionId,expected,saved:loginEvidence(run)});
       return {...r,steps:steps(r.events),events:undefined}

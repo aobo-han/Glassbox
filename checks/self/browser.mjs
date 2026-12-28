@@ -115,6 +115,18 @@ try{
   assert(await locate('#ask').evaluate(b=>b.getBoundingClientRect().top>=0&&b.getBoundingClientRect().bottom<=innerHeight));
   await page.setViewportSize({width:1440,height:960});
   console.log('PASS 收起详情与放大还原保留作品输入、提问草稿、回放位置，390px 可见选中步骤和提问入口');
+  assert.equal(await locate('#stageState').textContent(),'作品现场');
+  await locate('#next').click();
+  await locate('#stageState[data-replay]').waitFor();
+  assert.equal(await locate('#stageState').textContent(),'回放画面');
+  assert.match(await locate('#liveName').textContent(),/回到现场/);
+  await page.frameLocator('#projectArea iframe').locator('#resumeLive').click();
+  await locate('#stageState:not([data-replay])').waitFor();
+  assert.equal(await account.inputValue(),'draft');
+  await locate('[data-mode=chat]').click();
+  await locate('[data-hint="0"]').click();
+  assert((await locate('#question').inputValue()).startsWith('这一步读到了什么？'));
+  console.log('PASS 回放与可操作画面提示同步，回到现场及使用追问示例时保留草稿');
   await locate('#project').click();
   const catalog=page.waitForResponse(origin+'/api/studio/self');
   await locate('[data-project=self]').click();

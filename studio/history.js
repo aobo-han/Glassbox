@@ -11,21 +11,31 @@ function savedSize(s){
     (s.view==='lab'&&s.run.results.length?'继续看实验':'回到第 '+(s.focus+1)+' 步');
 }
 export function renderHistory(project,runs,saved){
+  const grouped=project.live||project.offline||saved.some(s=>s.project.offline);
   return `<h1>探索记录</h1>
-    <p>保存在本机浏览器中，包含当时的源码、步骤、问答和实验。全栈项目的手动操作按同一次打开保存，重开不会重新提交。</p>
-    <h3>已保存 · ${saved.length}</h3>
+    <h3>已保存到本机<small>${saved.length} 条</small></h3>
+    ${saved.length?'<p>此浏览器保留了当时的源码、步骤、问答和实验。</p>':''}
+    ${grouped?'<p>全栈项目的手动操作按每次打开分组保存。回看不会重复提交。</p>':''}
     ${saved.length?saved.map((s,i)=>{
       const status=versionInfo(project,s);
+      const version=s.project.offline&&(status==='其他项目'||project.offline)?'保存版本':status;
       return `<div class="record">
-      <button data-load="${i}"><strong>${esc(s.project.name)} / ${esc(s.run.title)}</strong>
-      <small>${stamp(s.time)} · ${savedSize(s)}</small>
-      <span class="${/变化|复验/.test(status)?'no':''}">${s.project.offline&&(status==='其他项目'||project.offline)?'保存版本':status} · ${esc(s.project.version.slice(0,8))}</span>
+      <button data-load="${i}">
+        <strong>${esc(s.run.title)} <span>${esc(s.project.name)}</span></strong>
+        <small><span>${stamp(s.time)}</span><span>${savedSize(s)}</span></small>
+        <span class="version${/变化|复验/.test(version)?' no':''}">${version} · <code>${esc(s.project.version.slice(0,8))}</code></span>
+        <span class="open">继续探索${icon('arrow')}</span>
       </button>
       <button class="square" data-export="${i}" title="导出 JSON" aria-label="导出 JSON">${icon('download')}</button>
       <button class="square" data-remove="${i}" title="删除保存" aria-label="删除保存">${icon('trash')}</button></div>`}).join(''):
-    '<p class="empty">还没有保存过探索。选择一次操作，点右上角的保存按钮。</p>'}
-    <h3>当前工作区 · ${runs.length}</h3>
-    ${runs.map((r,i)=>`<div class="record"><button data-recent="${i}"><strong>${esc(r.title)}</strong><small>${r.sample?'内置样本':stamp(r.time)} · ${sizes(r)}</small></button>${icon('arrow')}</div>`).join('')}`;
+    '<p class="empty">选中一条操作，点右上角的「保存」，下次就能在这里回看。</p>'}
+    <h3>当前项目的操作<small>${runs.length} 条</small></h3>
+    ${runs.length?runs.map((r,i)=>`<div class="record">
+      <button data-recent="${i}">
+        <strong>${esc(r.title)}</strong>
+        <small><span>${r.sample?'内置样本':stamp(r.time)}</span><span>${sizes(r)}</span></small>
+        <span class="open">查看步骤${icon('arrow')}</span>
+      </button></div>`).join(''):'<p class="empty">还没有操作记录。</p>'}`;
 }
 function compareClicks(run,other){
   if(run.action!=='gesture'||other.action!=='gesture')return '';

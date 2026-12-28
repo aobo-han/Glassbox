@@ -48,7 +48,11 @@ const when=t=>new Date(t).toLocaleTimeString('zh-CN',{hour12:false});
 const warn=e=>toast(e.message||String(e));
 for(const item of document.querySelectorAll('[data-icon]'))item.innerHTML=icon(item.dataset.icon,item.dataset.size||17);
 $('dismiss').onclick=close;
-$('modal').onclick=e=>{if(e.target===$('modal')&&e.clientX<$('modal').getBoundingClientRect().left)close()};
+$('modal').onclick=e=>{
+  if(e.target!==$('modal'))return;
+  const {left,right,top,bottom}=$('modal').getBoundingClientRect();
+  if(e.clientX<left||e.clientX>right||e.clientY<top||e.clientY>bottom)close();
+};
 let available=[];
 let installed=[],connecting=false;
 const discover=()=>api('/api/live/projects').then(items=>{installed=items}).catch(()=>{});
@@ -97,30 +101,43 @@ async function connect(slug,autoExplore=false){
 }
 fetch('/api/studio/examples').then(r=>r.json()).then(ids=>{available=ids}).catch(()=>{});
 function choose(){
-  const entry=([id,i,name,d])=>`<button data-project="${id}">${icon(i,22)}<span><strong>${name}</strong><small>${d}</small></span>${icon(id===project?.id?'check':'arrow')}</button>`;
-  modal('选择作品',`<div class="projects">
-  ${entry(['self','inspect','Glassbox 自身','看看工作台怎样运行实验、核对你的预测'])}
-  ${liveButtons()}${[
-    ['manyu','browser','漫屿 · 旅行手记','从一次登录，追到服务器如何核对口令'],
-    ['game','game','跳跃平台','慢放一次跳跃，看看落地和计分的关系'],
-    ['journey','pin','山海足迹','收藏一个目的地，观察刷新后留下了什么'],
-    ['reading','book','拾页 · 阅读计划','从表单追到异步书目、模块和进度保存']
-  ].map(entry).join('')}
-  ${available.length?'<h3>开源项目 · 本机采集</h3>':''}
-  ${[['react','React 购物车','TypeScript · 尺码筛选、数量与小计'],['vue','Vuex 聊天','Vue 3 · 切换会话、未读状态与发送'],['flask','Flaskr 博客','HTTP · 模板渲染与 SQLite 回读']].filter(([slug])=>available.includes(slug)).map(([slug,name,summary])=>`<button data-sample="${slug}">${icon('code',21)}<span><strong>${name}</strong><small>${summary}</small></span>${icon('arrow')}</button>`).join('')}
-  <button data-import>${icon('folder',22)}<span><strong>打开本地项目</strong><small>选择网页目录或工程采集包</small></span>${icon('arrow')}</button>
-  </div>`);
+  const examples=[
+    ['manyu','browser','漫屿 · 旅行手记','登录与口令核对'],
+    ['reading','book','拾页 · 阅读计划','记录进度与本地保存'],
+    ['journey','pin','山海足迹','收藏与刷新'],
+    ['game','game','跳跃平台','跳跃、落地与计分'],
+    ['self','inspect','Glassbox 自身','回放、实验与保存']
+  ];
+  const samples=[
+    ['react','React 购物车','尺码、数量与小计'],
+    ['vue','Vuex 聊天','切换会话与未读消息'],
+    ['flask','Flaskr 博客','登录与数据库读写']
+  ].filter(([id])=>available.includes(id));
+  modal('切换项目',`<div class="projects">
+    <button data-import class="importProject">${icon('folder',20)}<span>打开本地项目</span>${icon('arrow')}</button>
+    <h3>内置作品</h3>
+    ${examples.map(([id,i,name,desc])=>`<button data-project="${id}" ${id===project?.id?'aria-current="true"':''}>
+      ${icon(i,19)}<span><strong>${name}</strong><small>${desc}</small></span>${id===project?.id?icon('check'):''}</button>`).join('')}
+    ${samples.length?'<h3>已采集的项目</h3>':''}
+    ${samples.map(([id,name,desc])=>`<button data-sample="${id}">${icon('code',19)}<span><strong>${name}</strong><small>${desc}</small></span></button>`).join('')}
+    ${liveButtons()}
+  </div>`,'projectMenu');
 }
 function browse(){
-  modal('打开本地项目',`<div class="projects">${liveButtons()}</div>
-  <p>把可信项目目录拖到 Glassbox 的 <strong>Open-Fullstack.cmd</strong>，即可识别已安装依赖的 Node.js、Spring Boot 或 Flask 服务。没有前端时可直接测试 REST 接口。</p>
-  <h3>本地网页</h3><p>选择你信任的本地网页目录。支持多个 HTML 入口、CSS、普通脚本和相对路径的 ES 模块。入口和引用文件合计不超过 512 KB。</p>
-  <p>可追踪表单、键盘、点击、本地存储、短时异步任务和本地 JSON 读取。</p>
-  <p>不支持需要编译、联网或外部资源的网页。作品运行在浏览器隔离副本中，无法读取原站点的登录状态或存储。</p>
-  <p>源码留在此页，主动保存时写入本机浏览器。使用 Codex 追问前会单独确认。</p>
-  <button class="primary" id="pick">${icon('folder')} 选择文件夹</button>
-  <h3>React、Vue 与服务端项目</h3><p>选择本地工具生成的 .glassbox.json 文件。可以查看操作、运行证据、源码与对照；含前端构建的项目还可在隔离副本中操作。</p>
-  <button class="outline" id="pickPack">${icon('code')} 选择工程采集包</button>`);
+  modal('打开本地项目',`<div class="projects">
+    <button id="pick">${icon('folder',22)}<span><strong>选择网页文件夹</strong><small>打开无需构建、可离线运行的 HTML 网页</small></span>${icon('arrow')}</button>
+    <button id="pickPack">${icon('file',22)}<span><strong>打开采集包</strong><small>选择已有的 .glassbox.json 文件</small></span>${icon('arrow')}</button>
+  </div>
+  <p>请只打开可信项目。网页在浏览器副本中运行，向 Codex 发送源码前会请你确认。</p>
+  <details><summary>网页文件夹支持哪些内容？</summary>
+    <p>支持多个 HTML 入口、CSS、普通脚本和相对路径的 ES 模块。入口和引用文件合计不超过 512 KB。</p>
+    <p>可以回看表单、键盘、点击、本地存储、短时异步任务和本地 JSON 读取。副本不能联网，也不能读取原站点的登录状态或存储。主动保存后，记录和源码会留在本机浏览器。</p>
+  </details>
+  <details><summary>如何打开 React、Vue 或后端项目？</summary>
+    <p>用本地工具生成采集包后，选「打开采集包」查看操作、源码与对照。带前端构建的项目可在副本中操作。</p>
+    <p>已安装依赖的 Node.js、Spring Boot 或 Flask 项目，可以将可信目录拖到 <strong>Open-Fullstack.cmd</strong>。没有前端时可直接测试 REST 接口。</p>
+  </details>
+  ${installed.length?'<details><summary>已接入的本机服务（'+installed.length+'）</summary><div class="projects">'+liveButtons()+'</div></details>':''}`,'projectMenu');
   $('pick').onclick=()=>$('dir').click();
   $('pickPack').onclick=()=>$('packInput').click();
 }
@@ -224,6 +241,7 @@ async function mount(p,snapshot,autoExplore=false,initialRun=null){
       select(r.id,p.id==='game'?(r.sample?0:r.steps.length-1):r.focus??0,false);
     },
     onError:e=>{if(generation===ticket)warn(e)},onResume:stop,
+    onReview:active=>{if(generation===ticket)stageLabel(active)},
     onStep:i=>{if(generation===ticket&&run?.steps[i])step(i,false)}
   };
   instance=module.mount($('projectArea'),p,hooks);
@@ -299,12 +317,19 @@ function routePanel(){
 }
 $('switchChain').onclick=()=>{expandedSteps=!expandedSteps;routePanel();flow(run,focus)};
 $('liveRail').onchange=e=>{if(e.target.id==='routeSelect'){stop();step(+e.target.value);setMode('inspect')}};
+function stageLabel(reviewing){
+  const replay=reviewing||project.offline||run?.recorded;
+  $('stageState').toggleAttribute('data-replay',!!replay);
+  $('stageState').textContent=replay?'回放画面':'作品现场';
+  $('liveName').textContent=reviewing?'点「回到现场」继续操作':replay?run?.title||project.name:
+    project.id==='manyu'&&run?.sample?'点击「登录」试一次':'';
+}
 function update(){
   routePanel();
   const origin={manual:'手动 · ',agent:'Agent · ',page:'页面 · ',mixed:'请求重叠 · '};
   $('runs').replaceChildren(...runs.map(r=>new Option((r.sample?'示例 · ':r.recorded?'实录 · ':when(r.time)+' · ')+(origin[r.liveSource]||'')+r.title,r.id,false,r===run)));
   if(!run)$('runs').append(new Option('等待一次操作',''));
-  $('liveName').textContent=project.id==='manyu'&&run?.sample?'点击「登录」，记录你自己的操作':project.name;
+  stageLabel(instance?.reviewing?.());
   $('compare').disabled=runs.length<2;
   for(const id of ['runs','prev','next','play','question','save','source'])$(id).disabled=!run;
   $('ask').disabled=!run||!!question;
@@ -597,7 +622,7 @@ $('form').onsubmit=e=>{e.preventDefault();ask()};
 $('question').onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();ask()}};
 function revealStep(){
   setMode('inspect');
-  if(innerWidth<850)document.querySelector('aside').scrollIntoView({block:'start'});
+  if(innerWidth<=850)document.querySelector(view==='live'?'.flow':'aside').scrollIntoView({block:'start'});
 }
 
 async function dispatch(b){
@@ -643,7 +668,13 @@ async function dispatch(b){
   if(b.id==='traceNext')$('next').click();
   if(b.id==='traceAsk'){setMode('chat');$('question').focus()}
   if(d.view){selectedSite=null;page(d.view)}
-  if(d.hint){$('question').value=b.textContent;$('question').focus()}
+  if(d.hint){
+    const input=$('question'),suggestion=b.textContent.trim();
+    if(!input.value.trim())input.value=suggestion;
+    else if(!input.value.includes(suggestion)&&input.value.length+suggestion.length+1<=input.maxLength)
+      input.value+='\n'+suggestion;
+    input.focus();
+  }
   if(d.testText!=null){
     proposal={id:instance.aim(run,+d.testText)};
     page('lab');$('change').focus();
@@ -675,7 +706,10 @@ async function dispatch(b){
     proposal={id:next.id,readValue:result.readValue,previous};
     page('lab');$('readValue').focus();
   }
-  if(d.mode)setMode(d.mode);
+  if(d.mode){
+    setMode(d.mode);
+    if(d.mode==='chat'&&innerWidth>850)$('question').focus();
+  }
   if(d.go)page(d.go);
   if(d.archiveRun!=null&&project.offline)select(runs[+d.archiveRun].id,undefined,false);
   if(d.archiveResults!=null&&project.offline){

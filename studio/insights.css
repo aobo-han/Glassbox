@@ -49,13 +49,13 @@
 .next-experiment{background:#f7f9f8;padding:14px;margin-top:15px;border-radius:11px}
 .next-experiment strong{display:block;margin-top:4px}
 .next-experiment button{background:white}
-.ask-start{padding:10px 0}.ask-start>svg{color:var(--accent);margin-bottom:12px}
-.ask-start button{display:block;text-align:left;border:1px solid var(--line);margin:8px 0;padding:10px 12px;font-size:13px}
+.ask-start h2{margin:4px 0 14px;font-size:18px}
+.ask-start button{width:100%;justify-content:space-between;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:14px 2px;font-weight:400}
+.ask-start button svg{color:var(--accent)}
+.ask-start button:enabled:hover{color:var(--accent);background:var(--soft)}
 
-@media(max-width:1320px){nav button{padding-inline:10px}nav{gap:1px}.project{max-width:15vw}}
-@media(max-width:1140px){.tools button span{display:none}nav button{font-size:13px;padding-inline:7px}.lane i,.lane svg{display:none}.event-label{padding-left:12px;gap:8px}}
-@media(max-width:930px){nav button svg{display:none}}
-@media(max-width:850px){#trace{height:calc(100dvh - 165px);flex:none;min-height:390px}nav button{font-size:13px;padding-inline:2px}.project{max-width:100%}}
+@media(max-width:1140px){.lane i,.lane svg{display:none}.event-label{padding-left:12px;gap:8px}}
+@media(max-width:850px){#trace{height:calc(100dvh - 165px);flex:none;min-height:390px}}
 @media(max-width:680px){
   #trace{--left:36%;--center:30%;--row:70px}
   .lane{font-size:11px;writing-mode:vertical-rl;letter-spacing:0}
@@ -69,7 +69,7 @@
   .trace-player{padding:8px;gap:3px}
   .event .tracks i{width:16px;height:16px}.event .tracks svg{width:10px}
 }
-@media(max-width:390px){nav button{font-size:12px}.trace-top button svg{display:none}}
+@media(max-width:390px){.trace-top button svg{display:none}}
 #trace:has(#filterTrace) .trace-top{flex-wrap:wrap}
 #filterTrace{font-size:12px}
 @media(max-width:520px){#trace:has(#filterTrace) .trace-top>div:first-child{display:flex;align-items:center;gap:8px;width:100%}}

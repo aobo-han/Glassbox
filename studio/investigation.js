@@ -121,9 +121,15 @@ export function renderChat(run,pending){
     ${(entry.refs||[]).map((r,k)=>citation(r,i+':'+k,run)).join('')}
     ${prediction(entry,i,run)}</article>`
   }).join('')+(pending?`<div class="question">${esc(pending.question)}</div>${trail(pending,-1,run,true)}`:'')||
-    `<div class="ask-start">${icon('spark',24)}<h2>从这一步开始调查</h2><p>可以查看同版操作、搜索源码，或根据上次实验继续查。引用可以点开核对。</p>
-    <button data-hint="0">刚才这一步改变了什么？</button>
-    <button data-hint="1">和上一次操作的差别在哪里？</button>
-    <button data-hint="2">怎样只改一项来验证？</button></div>`;
-  chat.scrollTop=chat.scrollHeight;
+    (run?`<div class="ask-start"><h2>可以这样问</h2>
+    <button data-hint="0">这一步改变了什么？${icon('arrow',16)}</button>
+    <button data-hint="1">哪段代码决定了结果？${icon('arrow',16)}</button>
+    <button data-hint="2">怎样只改一项来验证？${icon('arrow',16)}</button></div>`:
+    '<p class="empty">先操作一次作品，再选择要问的步骤。</p>');
+  if(pending)chat.scrollTop=chat.scrollHeight;
+  else{
+    chat.scrollTop=0;
+    const latest=chat.lastElementChild;
+    chat.scrollTop=latest.getBoundingClientRect().top-chat.getBoundingClientRect().top-20;
+  }
 }

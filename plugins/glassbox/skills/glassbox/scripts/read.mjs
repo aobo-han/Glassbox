@@ -50,6 +50,7 @@ function collectSources() {
 }
 
 // ../../studio/features/indexer-native.js
+var spans = /* @__PURE__ */ new WeakMap();
 var identifier = /^[_\p{ID_Start}][_\p{ID_Continue}]*$/u;
 var control = /* @__PURE__ */ new Set(["if", "else", "switch", "while", "for", "catch", "sizeof", "decltype", "alignof", "noexcept", "requires"]);
 var input = /* @__PURE__ */ new Set(["scanf", "fscanf", "sscanf", "gets", "fgets", "getchar", "fread", "getline"]);
@@ -57,14 +58,17 @@ var output = /* @__PURE__ */ new Set(["printf", "fprintf", "sprintf", "puts", "f
 function tokens(text, macros) {
   const re = /\s+|\/\/(?:\\\r?\n|[^\n])*|\/\*[\s\S]*?(?:\*\/|$)|#(?:\\\r?\n|[^\n])*|(?:u8|u|U|L)?R"([^\s()\\]{0,16})\(|"(?:\\[\s\S]|[^"\\\n])*"?|'(?:\\[\s\S]|[^'\\\n])*'?|[_\p{ID_Start}][_\p{ID_Continue}]*|[0-9](?:'?\w)*|::|->|<<|>>|./gu;
   const out = [], stack = [], conditions = [];
-  let line = 1, skip = false, m;
+  let line = 1, lineStart = 0, skip = false, m;
   while (m = re.exec(text)) {
-    const value = m[0], at = line;
+    const value = m[0], at = line, column = m.index - lineStart;
     if (m[1] !== void 0) {
       const end = ")" + m[1] + '"', index = text.indexOf(end, re.lastIndex);
       re.lastIndex = index < 0 ? text.length : index + end.length;
     }
-    for (let i = m.index; i < re.lastIndex; i++) if (text[i] === "\n") line++;
+    for (let i = m.index; i < re.lastIndex; i++) if (text[i] === "\n") {
+      line++;
+      lineStart = i + 1;
+    }
     if (value.startsWith("#")) {
       const [, directive, expr] = value.match(/^#\s*(\w+)\s*([^\n]*)/) || [];
       if (["if", "ifdef", "ifndef"].includes(directive)) {
@@ -82,7 +86,7 @@ function tokens(text, macros) {
     }
     if (skip || m[1] !== void 0 || /^(?:\s|\/\/|\/\*|"|')/.test(value)) continue;
     if (out.length >= 25e4) return [];
-    const token = { value, line: at, offset: m.index };
+    const token = { value, line: at, offset: m.index, column };
     if (value === "(" || value === "{") stack.push(out.length);
     if (value === ")" || value === "}") {
       const open = stack.pop();
@@ -94,19 +98,35 @@ function tokens(text, macros) {
   }
   return out;
 }
+function statementBlock(list, j) {
+  const before = list[j - 1];
+  if (["{", "}", ";", ":", "else", "do", "try"].includes(before.value)) return true;
+  if (before.value !== ")") return false;
+  const word = list[before.pair - 1]?.value;
+  return ["if", "while", "for", "switch", "catch"].includes(word) || word === "constexpr" && list[before.pair - 2]?.value === "if";
+}
 function body(list, begin, end, fn, params) {
   const val = (i) => list[i]?.value;
   for (let j = begin; j < end; j++) {
     const word = val(j), next = val(j + 1), prev = val(j - 1);
+    if (word === "{" && !statementBlock(list, j)) {
+      const close = list[j].pair;
+      fn.span.hidden.push({ start: list[j].line, from: list[j].column + 1, end: list[close].line, to: list[close].column });
+      for (let k = j + 1; k < close; k++) {
+        if (val(k) === "return") fn.span.marks.push({ kind: "nested", focus: list[k].line, column: list[k].column });
+      }
+      j = close;
+      continue;
+    }
     if (!identifier.test(word) || prev === "." || prev === "->") continue;
     const simple = prev !== "::" || val(j - 2) === "std";
-    const focus = list[j].line;
-    if (simple && fn.marks.length < 24) {
+    const { line: focus, column } = list[j];
+    if (simple) {
       let kind;
       if (/^(if|switch|while|for)$/.test(word)) kind = "branch";
       else if (next === "(" && input.has(word) || word === "cin" && next === ">>") kind = "input";
       else if (next === "(" && output.has(word) || word === "cout" && next === "<<") kind = "output";
-      if (kind) fn.marks.push({ ...fn.item, kind, focus, label: word + " · 第 " + focus + " 行" });
+      if (kind) fn.span.marks.push({ kind, focus, column, label: word + " · 第 " + focus + " 行" });
     }
     if (next !== "(" || control.has(word) || params.has(word) || fn.calls.length >= 80) continue;
     let first = j;
@@ -114,7 +134,7 @@ function body(list, begin, end, fn, params) {
     const before = val(first - 1);
     if (before === "." || before === "->" || identifier.test(before || "") && !/^(return|co_return|else|throw)$/.test(before)) continue;
     const target = list.slice(first, j + 1).map((t) => t.value).join("");
-    fn.calls.push({ target, word, focus });
+    fn.calls.push({ target, word, focus, column });
   }
 }
 function examine(file, text, macros) {
@@ -151,7 +171,10 @@ function examine(file, text, macros) {
         const full = [...scopes.map((s) => s.name).filter(Boolean), local].join("::");
         const item = { file, start: list[start].line, end: list[end].line, focus: list[at].line, label: full + "()", kind: "function" };
         const internal = prefix.includes("static") || scopes.some((s) => s.internal);
-        const fn = { name: full, item, offset: list[at].offset, internal, calls: [], marks: [] };
+        const type = head.includes("->") ? head.slice(head.lastIndexOf("->") + 1) : prefix;
+        const result = type.filter((v) => !["inline", "static", "extern", "constexpr", "consteval", "const", "virtual"].includes(v)).join(" ");
+        const span = { from: list[start].column, to: list[end].column + 1, column: list[at].column, result, hidden: [], marks: [] };
+        const fn = { name: full, item, offset: list[at].offset, internal, calls: [], span };
         const params = new Set(list.slice(at + 2, close).map((t) => t.value));
         body(list, i + 1, end, fn, params);
         defs.push(fn);
@@ -168,23 +191,31 @@ function native(sources) {
     if (!isNative(file) || !text?.trim()) continue;
     const defs = examine(file, text, macros);
     if (!defs.length) files.push(sourceFeature(file, text));
-    for (const fn of defs) {
+    for (const [i, fn] of defs.entries()) {
+      const previous = defs[i - 1];
+      if (previous?.item.end === fn.item.start) {
+        previous.span.sharedEnd = true;
+        fn.span.sharedStart = true;
+      }
       functions.push(fn);
       names.set(fn.name, names.has(fn.name) ? null : fn);
     }
   }
   functions.sort((a, b) => Number(b.name === "main") - Number(a.name === "main"));
-  const features = functions.map(({ name, item, offset, calls, marks }) => {
+  const features = functions.map(({ name, item, offset, calls, span }) => {
     const { file, focus } = item;
+    if (span.sharedStart && item.start === focus || span.sharedEnd && item.end === focus) item.column = span.column;
+    spans.set(item, span);
     const groups = [{ name: "函数定义", items: [item] }];
     const scope = name.includes("::") ? name.slice(0, name.lastIndexOf("::") + 2) : "";
-    for (const { target, word, focus: line } of calls) {
+    for (const { target, word, focus: line, column } of calls) {
       const key = target.includes("::") ? target : scope + target;
       const fn = names.get(key);
       if (!fn || macros.has(word) || fn.internal && fn.item.file !== file) continue;
-      const pos = { ...item, focus: line, kind: "call", label: target + "() · 第 " + line + " 行" };
-      groups.push({ name: "可能调用 " + target, items: [pos, { ...fn.item }] });
+      const pos = { ...item, focus: line, column, kind: "call", label: target + "() · 第 " + line + " 行" };
+      groups.push({ name: "可能调用 " + target, items: [pos, fn.item] });
     }
+    const marks = span.marks.filter((m) => m.kind !== "nested").slice(0, 24).map((mark) => ({ ...item, ...mark }));
     for (const [title, kind] of [["输入与输出", "io"], ["分支与循环", "branch"]]) {
       const items = marks.filter((m) => kind === "io" ? m.kind !== "branch" : m.kind === "branch");
       if (items.length) groups.push({ name: title, items });

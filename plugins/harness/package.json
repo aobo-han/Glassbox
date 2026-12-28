@@ -1,7 +1,7 @@
 {
   "name": "dsh-plugin-glassbox",
-  "version": "0.2.0",
-  "description": "在 DeepSeek Harness 里读懂自己项目的 C/C++ 代码，沿着一次输入找到决定结果的判断和调用。",
+  "version": "0.4.0",
+  "description": "从现象定位源码，查看验证计划，在 DeepSeek Harness、Codex、VS Code 和 CLI 间继续同一次探索。",
   "license": "MIT",
   "type": "module",
   "main": "./index.js",
@@ -10,7 +10,7 @@
     "./client": "./client.js",
     "./package.json": "./package.json"
   },
-  "files": ["index.js", "client.js", "cordis.patch.yml", "SKILL.md", "README.md"],
+  "files": ["index.js", "client.js", "cordis.patch.yml", "SKILL.md", "README.md", "scripts/"],
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": {

@@ -7,6 +7,8 @@
 /plugins/vscode/out/
 /plugins/vscode/LICENSE
 /plugins/harness/LICENSE
+/plugins/harness/scripts/out/
+/plugins/glassbox/skills/glassbox/scripts/out/
 node_modules/
 __pycache__/
 *.pyc

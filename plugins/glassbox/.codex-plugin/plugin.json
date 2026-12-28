@@ -1,28 +1,28 @@
 {
   "name": "glassbox",
-  "version": "0.2.0",
-  "description": "从一个功能或一组输入出发，沿着源码看懂自己项目里的 C/C++ 代码。",
+  "version": "0.4.0",
+  "description": "从页面现象或一组输入定位源码，制定验证计划，接着上次的探索继续读代码。",
   "author": { "name": "Glassbox" },
   "repository": "https://github.com/aobo-han/Glassbox",
   "license": "MIT",
-  "keywords": ["代码讲解", "代码阅读", "C", "C++"],
+  "keywords": ["代码讲解", "代码阅读", "探索记录", "JavaScript", "C", "C++"],
   "skills": "./skills/",
   "interface": {
     "displayName": "Glassbox · 代码阅读",
-    "shortDescription": "从一个具体问题回到源码，看懂自己的项目怎样运行。",
-    "longDescription": "在 Codex 中打开自己的 C/C++ 项目，选一个想弄懂的功能。沿着一次输入看变量怎样变化、哪个判断决定结果，再回到调用处核对返回值的用途。",
+    "shortDescription": "从一个现象找到相关代码，核对结果，继续上次的探索。",
+    "longDescription": "追踪页面按钮怎样读写数据，或用一组输入看懂 C/C++ 的调用和判断。用 Node.js 24 在本机定位文件和行号，先看验证计划，确认后再运行。可保存探索，和同一项目的 VS Code、CLI 及 DeepSeek Harness 接着用。",
     "developerName": "Glassbox",
     "websiteURL": "https://github.com/aobo-han/Glassbox",
     "supportURL": "https://github.com/aobo-han/Glassbox/issues",
     "category": "Productivity",
-    "capabilities": ["Read"],
+    "capabilities": ["Read", "Write"],
     "brandColor": "#087458",
     "composerIcon": "./assets/mark.svg",
     "logo": "./assets/mark.svg",
     "defaultPrompt": [
-      "讲解这段代码：用一组具体输入，带我从入口找到关键判断和输出，标明文件和行号。",
-      "这个函数的返回值在哪里用到？请带我回到调用处核对。",
-      "如果把这个条件改掉，哪些功能可能受影响？请标出源码依据和还需要验证的地方。"
+      "列出这个项目能探索的功能，标出各自的入口文件和行号。",
+      "用一组输入讲解这段代码，指出关键判断，再给出验证计划，先不要运行。",
+      "继续这个项目最近保存的探索，先告诉我哪些证据仍适用于当前代码。"
     ]
   }
 }

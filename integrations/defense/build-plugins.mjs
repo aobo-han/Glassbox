@@ -7,9 +7,10 @@ import './sync-plugins.mjs';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const dist=join(root,'dist');
 await mkdir(dist,{recursive:true});
-const [app,code,codex,harness]=await Promise.all(['.','plugins/vscode','plugins/glassbox/.codex-plugin','plugins/harness']
-  .map(async dir=>JSON.parse(await readFile(join(root,dir,dir.endsWith('.codex-plugin')?'plugin.json':'package.json'),'utf8'))));
-if(![code,codex,harness].every(p=>p.version===app.version))throw Error('Plugin versions must match package.json');
+// Desktop integrations keep their existing version when only the editor and CLI change.
+const [app,code]=await Promise.all(['.','plugins/vscode']
+  .map(async dir=>JSON.parse(await readFile(join(root,dir,'package.json'),'utf8'))));
+if(code.version!==app.version)throw Error('Editor version must match package.json');
 await import('./build-vscode.mjs');
 
 // List hidden marketplace paths explicitly. Ship no other workspace files.

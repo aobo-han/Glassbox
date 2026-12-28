@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {lesson,coachPrompt} from '../../plugins/vscode/lesson.js';
+import {lesson,coachPrompt} from '../../studio/features/lesson.js';
 
 const read=(code,line=1,selection)=>lesson({'demo.cpp':code},'demo.cpp',line,selection);
 

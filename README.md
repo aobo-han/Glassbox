@@ -2,11 +2,27 @@
 
 从一次操作或一组输入出发，看懂自己的代码。找到决定结果的那几行，先猜改一个条件会发生什么，再用实际结果核对。
 
-**[下载 Glassbox v0.2.0](https://github.com/aobo-han/Glassbox/releases/tag/v0.2.0)** · [图形安装与练习说明](docs/Glassbox-Plugins.md)
+## 日常读代码
+
+在 VS Code 里点一行，或在终端输入一个位置。两个入口用同一套本机分析解释 C/C++，不编译、不执行项目。先看改变结果的判断，再决定要不要追进另一个函数。
+
+**VS Code 桌面版**：安装 0.3.0 的 `Glassbox-Code.vsix`，右键「用 Glassbox 讲解」。勾选「跟随光标」后，停在一行就能看对应步骤。点「查看」打开候选定义，点「← 返回」回到调用行或原来选中的几行。[查看操作截图](docs/Glassbox-Plugins.md)
+
+**CLI**：装好 Node.js 24 后，用 `npm install -g ./glassbox-research-0.3.0.tgz` 安装本地包。在自己的工程目录中运行：
+
+```sh
+glassbox explain
+glassbox explain src/main.cpp:42
+glassbox explain . calculate
+```
+
+不给位置时从唯一的 `main` 开始。按行号看当前函数时，输出里会给出调用者或候选定义的 `文件:行号`，可以直接传给下一次讲解。同名时会列出候选位置。已有源码仓库也可以直接运行 `node cli.mjs explain ./项目目录 src/main.cpp:42`，加 `--json` 获取结构化步骤。
+
+从源码构建 0.3.0 的两个包：在仓库根目录运行 `npm ci --prefix integrations`、`npm ci --prefix plugins/vscode --ignore-scripts`、`npm run build:vscode` 和 `npm run build:cli`，在 `dist/` 里取对应文件。CLI 打包需要 Git 检出。
 
 ## 明天要答辩，今晚从哪开始？
 
-挑你看 C / C++ 代码时用的那个窗口，**只装一份，不用终端**。
+打开 [答辩体验版 v0.2.0](https://github.com/aobo-han/Glassbox/releases/tag/v0.2.0)，挑你看 C / C++ 代码时用的那个窗口，**只装一份，不用终端**。该版本早于跟随光标和返回功能。
 
 | 平时用什么 | 点这里下载 | 怎么开始 |
 | --- | --- | --- |
@@ -45,6 +61,8 @@ npx playwright-core install chromium
 npm ci --prefix integrations
 npm ci --prefix plugins/vscode --ignore-scripts
 npm run build:plugins
+npm run build:cli
+npm run verify:cli
 npm run test:plugins
 npm run build:defense
 npm run verify:defense

@@ -28,6 +28,50 @@ exports.run=async()=>{
     assert.equal(doc.isDirty,false,'A read-only command edited the source.');
     commands.push(command+' → '+file+':'+line+' '+name);
   }
+
+  const open=file=>vscode.workspace.openTextDocument(vscode.Uri.joinPath(project,file));
+  const first=await open('src/积分.c'),second=await open('src/result.cpp');
+  const show=doc=>vscode.window.showTextDocument(doc,{preview:false});
+  const run=id=>vscode.commands.executeCommand('glassbox.'+id);
+  const current=()=>vscode.window.activeTextEditor;
+  const position=({anchor,active})=>[anchor.line,anchor.character,active.line,active.character];
+  const explainSecond=async()=>{
+    const editor=await show(second);
+    editor.selection=new vscode.Selection(2,4,2,4);
+    assert.deepEqual(await run('explain'),{name:'passed',file:'src/result.cpp',line:2});
+  };
+
+  // Move the cursor away before switching files. Otherwise VS Code's own
+  // remembered selection can conceal a broken history implementation.
+  const editor=await show(first);
+  const original=new vscode.Selection(6,14,5,6);
+  editor.selection=original;
+  const expected={name:'main',file:'src/积分.c',line:5};
+  assert.deepEqual(await run('explain'),expected);
+  editor.selection=new vscode.Selection(1,2,1,2);
+  await explainSecond();
+  assert.deepEqual(await run('back'),expected,'Back did not restore the original lesson.');
+  assert.equal(current()?.document.uri.toString(),first.uri.toString());
+  assert.deepEqual(position(current().selection),position(original),'Back lost selection columns or direction.');
+  assert.ok(!first.isDirty&&!second.isDirty,'Navigation edited the source.');
+  commands.push('glassbox.back → main + reversed multiline selection');
+
+  // Change the previous document in memory without switching away from
+  // result.cpp. A stale history item must not steal focus or reselect text.
+  await explainSecond();
+  const edit=new vscode.WorkspaceEdit();
+  edit.insert(first.uri,new vscode.Position(0,0),'// Shift the old line numbers.\n');
+  assert.ok(await vscode.workspace.applyEdit(edit));
+  assert.ok(first.isDirty);
+  assert.equal(current()?.document.uri.toString(),second.uri.toString());
+  assert.equal(await run('back'),undefined,'Back returned a stale lesson after an edit.');
+  assert.equal(current()?.document.uri.toString(),second.uri.toString(),'Back reopened changed source.');
+  assert.ok(await first.save());
+  commands.push('glassbox.back → rejected stale history');
+
+  assert.equal(await run('follow'),true,'Follow should start off.');
+  assert.equal(await run('follow'),false,'Follow did not switch off again.');
+  commands.push('glassbox.follow → on/off');
   fs.writeFileSync(path.join(sandbox,'result.json'),JSON.stringify({
     path:extension.extensionPath,version:extension.packageJSON.version,commands
   }),{flag:'wx'});

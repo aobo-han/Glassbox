@@ -11,6 +11,10 @@ body{--line:var(--vscode-panel-border,#8885);--muted:var(--vscode-descriptionFor
 .vscode-dark,.vscode-high-contrast{--green:#68dcb7}
 .bar,nav{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
 .bar{justify-content:space-between}
+#back{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#tracking{display:flex;align-items:center;gap:4px;cursor:pointer}
+#track{margin:0;accent-color:var(--green)}
+#range{font-size:.92em}
 h2,h3,p{margin:0 0 9px}
 h2{font-size:1.25em;font-weight:600}
 h3{font-size:1em;font-weight:600}
@@ -34,12 +38,16 @@ nav{border-bottom:1px solid var(--line);margin:3px 0 14px;gap:1px}
 nav button{padding:7px 4px;flex:auto;border-radius:0;color:var(--muted);border-bottom:2px solid transparent}
 nav button[aria-pressed=true]{color:var(--vscode-foreground);border-bottom-color:var(--green);font-weight:600}
 #notice{color:var(--muted)}
-#title{color:var(--green);margin:6px 0 0}
+#title{color:var(--green);margin:8px 0 0}
+#file{font-family:var(--vscode-editor-font-family,monospace)}
 .steps{list-style:none;margin:10px 0 14px;padding:0}
 .steps li{position:relative;padding:0 0 9px 16px}
 .steps li:before{position:absolute;content:'';top:12px;bottom:-12px;width:1px;background:var(--line);left:4px}
 .steps li:last-child:before{display:none}
 .steps li:after{position:absolute;content:'';top:11px;left:1px;width:5px;height:5px;border-radius:50%;background:var(--vscode-sideBar-background);border:1px solid var(--green)}
+.steps li.current:after{background:var(--green);width:7px;height:7px;left:0}
+.steps li.current>button:first-child{background:var(--vscode-list-inactiveSelectionBackground,var(--hover));color:var(--vscode-list-inactiveSelectionForeground,inherit)}
+.steps li.current>button:first-child:hover{background:var(--hover)}
 .steps button{width:100%;display:block;text-align:left}
 .steps .link{width:auto;margin-left:8px}
 .steps span{float:right;color:var(--link);margin-left:6px}
@@ -48,7 +56,8 @@ nav button[aria-pressed=true]{color:var(--vscode-foreground);border-bottom-color
 .steps li[hidden]{display:none}
 #include{margin:0 4px 0 0;vertical-align:middle}
 #earlier p,#asked{white-space:pre-wrap}
-#tutor{margin-top:18px;padding-top:12px;border-top:1px solid var(--line)}
+#tutor{margin-top:14px;padding-top:8px;border-top:1px solid var(--line)}
+#tutor>summary{color:inherit;font-weight:600}
 pre{max-height:210px;overflow:auto;background:var(--vscode-textCodeBlock-background);padding:8px;white-space:pre-wrap;font-size:.95em}
 summary{color:var(--link);padding:5px 0}
 #question{font-size:1.08em}
@@ -58,7 +67,12 @@ summary{color:var(--link);padding:5px 0}
 ol{padding-left:20px}li{padding-bottom:6px}
 </style>
 </head><body>
-<div class="bar"><span id="range" class="muted">当前编辑器</span><button id="refresh" class="link">读取光标位置</button></div>
+<div class="bar">
+  <label id="tracking"><input id="track" type="checkbox">跟随光标</label>
+  <button id="refresh" class="link">读取光标位置</button>
+</div>
+<small id="paused" hidden>跟随已暂停，保留当前练习和问答。</small>
+<button id="back" class="link" hidden></button>
 <p id="notice" role="status"></p>
 <section id="empty" hidden>
   <h3>从一个函数开始</h3>
@@ -67,16 +81,15 @@ ol{padding-left:20px}li{padding-bottom:6px}
 </section>
 <main hidden id="lesson">
   <h2 id="title"></h2>
-  <button class="link" id="file" title="在编辑器中定位"></button>
+  <div class="bar"><button class="link" id="file" title="在编辑器中定位"></button><span id="range" class="muted"></span></div>
   <select id="functions" aria-label="跳到其他函数"></select>
   <nav aria-label="练习方式">
-    <button data-mode="explain">讲解</button>
+    <button data-mode="explain">读代码</button>
     <button data-mode="practice">模拟答辩</button>
     <button data-mode="recap">一分钟复习</button>
   </nav>
   <section id="explain">
     <p id="outline"></p>
-    <small>按行号排列，点击步骤回到源码。</small>
     <ol id="steps" class="steps"></ol>
     <button class="link" id="more" hidden></button>
     <details id="callers"><summary></summary></details>
@@ -93,8 +106,8 @@ ol{padding-left:20px}li{padding-bottom:6px}
     <h3>试着脱稿讲一分钟</h3>
     <ol id="minute"></ol>
   </section>
-  <section id="tutor">
-    <h3>和助手继续</h3>
+  <details id="tutor">
+    <summary>问助手或复制代码材料</summary>
     <details id="preview"><summary>查看将分享的代码</summary><pre id="source"></pre></details>
     <p class="muted" id="scope"></p>
     <textarea id="follow" aria-label="给助手的问题" maxlength="600" placeholder="想问什么？可直接发送或复制到其他助手"></textarea>
@@ -107,7 +120,7 @@ ol{padding-left:20px}li{padding-bottom:6px}
     <details id="earlier" hidden><summary>之前的问答</summary></details>
     <p id="asked" class="muted"></p>
     <div id="answer" aria-live="polite"></div>
-  </section>
+  </details>
 </main>
 <script nonce="NONCE">
 // PANEL_SCRIPT

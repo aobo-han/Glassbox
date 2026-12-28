@@ -4,7 +4,8 @@ import {basename,relative} from 'node:path';
 import {realpath,readFile,lstat} from 'node:fs/promises';
 import {sourceText} from '../../studio/features/source-text.js';
 import {isNative,excluded} from '../../studio/features/source-files.js';
-import {lesson,coachPrompt} from './lesson.js';
+import {lesson,coachPrompt} from '../../studio/features/lesson.js';
+import {native} from '../../studio/features/indexer-native.js';
 import panel from './panel.html';
 
 const {window,workspace,commands}=vscode;
@@ -12,20 +13,29 @@ const normalize=text=>text.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
 const valid=doc=>doc?.uri.scheme==='file'&&(isNative(doc.fileName)||['c','cpp'].includes(doc.languageId));
 const localName=(root,file)=>root?relative(root.fsPath,file).replaceAll('\\','/'):basename(file);
 const limit=3*1024*1024;
+const sourceGlob='**/*.{c,C,cc,cpp,cxx,h,hh,hpp,hxx,ipp,inl,tpp,ixx,cppm}';
+const keyOf=doc=>doc.uri.toString();
+const location=s=>({name:s.data.name,file:s.data.file,line:s.data.line});
+const samePlace=(a,b)=>a?.uri.toString()===keyOf(b.document)&&
+  a.selection.start.line===b.selection.start.line&&a.selection.end.line===b.selection.end.line&&
+  a.selection.start.character===b.selection.start.character&&a.selection.end.character===b.selection.end.character;
 
 // Read only the folder containing the active editor. Keep unsaved buffers in
 // preference to disk and reject links outside this folder, even via parents.
-async function projectFor(doc,stopped){
+async function projectFor(doc,stopped,cached){
   const root=workspace.getWorkspaceFolder(doc.uri)?.uri;
   const file=localName(root,doc.fileName);
   const sources=Object.create(null),uris=new Map([[file,doc.uri]]);
   const active=doc.getText();
   if(Buffer.byteLength(active)>=limit)throw Error('文件太大，请打开小于 3 MB 的源码。');
+  if(cached?.uris.get(file)?.toString()===keyOf(doc)&&cached.sources[file]===normalize(active)){
+    return {...cached,file};
+  }
   sources[file]=normalize(active);
   const result={file,sources,uris};
   if(!root||!workspace.isTrusted||root.scheme!=='file')return result;
   const base=await realpath(root.fsPath);
-  const found=await workspace.findFiles(new vscode.RelativePattern(root,'**/*.{c,C,cc,cpp,cxx,h,hh,hpp,hxx,ipp,inl,tpp,ixx,cppm}'),
+  const found=await workspace.findFiles(new vscode.RelativePattern(root,sourceGlob),
     '**/{.git,node_modules,build,dist,vendor,CMakeFiles,cmake-build-*}/**',301);
   let budget=8*1024*1024;
   result.partial=found.length>300;
@@ -51,47 +61,120 @@ async function projectFor(doc,stopped){
 
 export function activate(context){
   let view,session,request,serial=0,loading=false,notice='';
+  let following=false,hold=false,timer,navigating=false,revision=0;
+  const trail=[];
   const send=packet=>view?.webview.postMessage(packet);
-  const render=()=>send({type:'show',data:session?.data,serial,loading,notice,trusted:workspace.isTrusted});
+  const controls=()=>({following,back:trail.at(-1)?.data.name,trail:trail.map(s=>s.id)});
+  const render=()=>send({type:'show',data:session?.data,id:session?.id,serial,loading,notice,
+    trusted:workspace.isTrusted,...controls()});
   function stop(){
     request?.cancel();request=undefined;
   }
   function clear(){
-    stop();session=undefined;loading=false;notice='';return ++serial;
+    clearTimeout(timer);stop();session=undefined;loading=false;notice='';hold=false;return ++serial;
   }
-  async function show(mode='explain',editor=window.activeTextEditor){
-    const token=clear();
-    if(!valid(editor?.document)){render();return}
+  async function show(mode='explain',editor=window.activeTextEditor,reason='explicit'){
+    clearTimeout(timer);
+    if(!valid(editor?.document)){
+      if(reason==='explicit'&&!session)render();
+      return;
+    }
+    const previous=session;
+    const token=++serial,versionAtStart=revision;
+    stop();notice='';
     const {document,selection}=editor;
     const start=selection.start.line+1;
     const end=Math.max(start,selection.end.line+(selection.end.character?1:0));
     const range=selection.isEmpty?null:{start,end};
     const version=document.version;
-    loading=true;render();
+    loading=true;
+    if(!previous)render();
     try{
-      const project=await projectFor(document,()=>token!==serial);
+      const project=await projectFor(document,()=>token!==serial,reason==='refresh'?null:previous?.project);
       if(!project||token!==serial)return;
-      if(document.version!==version)throw Error('源码已变化，请重新读取。');
-      const data=lesson(project.sources,project.file,start,range,mode);
-      session={project,data,history:[]};
+      if(document.version!==version||revision!==versionAtStart)throw Error('源码已变化，请重新读取。');
+      project.index??=native(project.sources);
+      const data=lesson(project.sources,project.file,start,range,mode,project.index);
+      if(project.sources!==previous?.project.sources)trail.length=0;
+      else if(!samePlace(previous,{document,selection})&&
+        (reason!=='follow'||previous.data.file!==data.file||previous.data.line!==data.line)){
+        trail.push(previous);
+        if(trail.length>10)trail.shift();
+      }
+      hold=mode!=='explain';
+      session={id:token,project,data,selection,uri:document.uri,history:[]};
       if(project.partial)notice='仅索引了部分文件，可能缺少调用位置。';
-      return {name:data.name,file:data.file,line:data.line};
+      return location(session);
     }catch(e){if(token===serial)notice=e.message}
     finally{if(token===serial){loading=false;render()}}
   }
-  async function jump(file,line,inspect){
+  function invalidate(message){
+    revision++;trail.length=0;
+    clear();notice=message;render();
+  }
+  function followCursor(){
+    clearTimeout(timer);
+    if(!following||hold||navigating||request||view?.visible!==true)return;
+    timer=setTimeout(()=>{
+      const editor=window.activeTextEditor;
+      if(!following||hold||navigating||request||!view?.visible||!valid(editor?.document)||samePlace(session,editor))return;
+      void show('explain',editor,'follow');
+    },280);
+  }
+  function toggle(){
+    following=!following;
+    send({type:'controls',serial,...controls()});
+    followCursor();
+    return following;
+  }
+  async function back(){
+    const last=trail.at(-1),current=session;
+    if(!last||loading||navigating)return;
+    navigating=true;
+    clearTimeout(timer);
+    try{
+      const doc=await workspace.openTextDocument(last.uri);
+      if(current!==session||last!==trail.at(-1))return;
+      if(normalize(doc.getText())!==last.project.sources[last.data.file]){
+        return invalidate('之前的源码有变化，请重新读取。');
+      }
+      const editor=await window.showTextDocument(doc,{preview:true,preserveFocus:false});
+      if(current!==session||last!==trail.at(-1))return;
+      editor.selection=last.selection;
+      editor.revealRange(last.selection,vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+      clear();session=trail.pop();
+      hold=session.data.mode!=='explain'||session.history.length>0;
+      render();return location(session);
+    }catch{
+      if(current===session)invalidate('无法打开之前的源码，请重新读取。');
+    }finally{navigating=false}
+  }
+  async function jump(file,line,inspect,from){
     const current=session,uri=current?.project.uris.get(file);
-    if(!uri||!Number.isInteger(line)||line<1)return;
-    const doc=await workspace.openTextDocument(uri);
-    if(current!==session||line>doc.lineCount)return;
-    if(normalize(doc.getText())!==current.project.sources[file]){
-      clear();notice='源码或文件编码有变化，请在编辑器中重新读取。';return render();
-    }
-    const editor=await window.showTextDocument(doc,{preview:true,preserveFocus:false});
-    const pos=new vscode.Position(line-1,0);
-    editor.selection=new vscode.Selection(pos,pos);
-    editor.revealRange(doc.lineAt(pos).range,vscode.TextEditorRevealType.InCenterIfOutsideViewport);
-    if(inspect&&current===session)await show('explain',editor);
+    if(navigating||!uri||!Number.isInteger(line)||line<1)return;
+    navigating=true;
+    clearTimeout(timer);
+    try{
+      const doc=await workspace.openTextDocument(uri);
+      if(current!==session||line>doc.lineCount)return;
+      if(normalize(doc.getText())!==current.project.sources[file]){
+        return invalidate('源码或文件编码有变化，请在编辑器中重新读取。');
+      }
+      const editor=await window.showTextDocument(doc,{preview:true,preserveFocus:false});
+      if(current!==session)return;
+      const pos=new vscode.Position(line-1,0);
+      editor.selection=new vscode.Selection(pos,pos);
+      editor.revealRange(doc.lineAt(pos).range,vscode.TextEditorRevealType.InCenterIfOutsideViewport);
+      if(inspect){
+        // On a definition link, return to the call itself unless the reader
+        // selected a range: in that case preserve both ends and its direction.
+        if(current.selection.isEmpty&&current.data.steps.some(s=>s.line===from&&s.target?.file===file&&s.target.focus===line)){
+          current.selection=new vscode.Selection(from-1,0,from-1,0);
+          current.data={...current.data,focus:from};
+        }
+        await show('explain',editor);
+      }
+    }finally{navigating=false}
   }
   async function ask(current,mode,question){
     if(request||!workspace.isTrusted||!current.data.snippet)return;
@@ -139,11 +222,18 @@ export function activate(context){
       if(!session&&!loading&&!notice&&valid(window.activeTextEditor?.document))return show();
       return render();
     }
-    if(msg?.type==='refresh')return show();
+    if(msg?.type==='refresh')return show('explain',window.activeTextEditor,'refresh');
+    if(msg?.type==='follow')return toggle();
     if(msg?.type==='open')return commands.executeCommand('workbench.action.files.openFile');
     if(!session||msg?.serial!==serial)return;
     const mode=['explain','practice','recap'].includes(msg.mode)?msg.mode:'explain';
-    if(msg.type==='jump')return jump(msg.file,msg.line,msg.inspect);
+    if(msg.type==='hold'){
+      hold=!!msg.value;
+      if(hold)clearTimeout(timer);
+      return;
+    }
+    if(msg.type==='back')return back();
+    if(msg.type==='jump')return jump(msg.file,msg.line,msg.inspect,msg.from);
     if(msg.type==='stop'){stop();return send({type:'reply',serial,done:true,cancelled:true})}
     const question=typeof msg.question==='string'?msg.question.trim().slice(0,1600):'';
     if(msg.type==='copy'&&session.data.snippet){
@@ -157,23 +247,46 @@ export function activate(context){
   const provider={resolveWebviewView(v){
     view=v;
     v.webview.options={enableScripts:true,localResourceRoots:[]};
+    v.onDidChangeVisibility(followCursor);
     v.webview.onDidReceiveMessage(message=>receive(message).catch(()=>window.showWarningMessage('操作没完成，请重新读取当前文件。')));
-    v.onDidDispose(()=>{if(view===v){view=undefined;clear()}});
+    v.onDidDispose(()=>{if(view===v){view=undefined;trail.length=0;clear()}});
     v.webview.html=panel.replaceAll('NONCE',randomBytes(18).toString('hex'));
   }};
   const sub=context.subscriptions;
   sub.push(window.registerWebviewViewProvider('glassbox.coach',provider,{webviewOptions:{retainContextWhenHidden:true}}));
+  sub.push(commands.registerCommand('glassbox.back',back),
+    commands.registerCommand('glassbox.follow',async()=>{
+      const value=toggle();
+      if(!view?.visible)await commands.executeCommand('glassbox.coach.focus');
+      return value;
+    }),
+    window.onDidChangeActiveTextEditor(followCursor),
+    window.onDidChangeTextEditorSelection(e=>{if(e.textEditor===window.activeTextEditor)followCursor()}));
   for(const [id,mode] of [['explain','explain'],['practice','practice'],['refresh','explain']]){
     sub.push(commands.registerCommand('glassbox.'+id,async()=>{
-      const result=show(mode);
+      const result=show(mode,window.activeTextEditor,id==='refresh'?'refresh':'explicit');
       await commands.executeCommand('glassbox.coach.focus');
       return result;
     }));
   }
-  sub.push(workspace.onDidChangeTextDocument(({document,contentChanges})=>{
-    if(!contentChanges.length||!session)return;
-    if([...session.project.uris.values()].some(uri=>uri.toString()===document.uri.toString())){
-      clear();notice='源码已更新，点击「读取光标位置」重新讲解。';render();
+  // The cached index and return trail share one immutable source snapshot.
+  function changed(uri){
+    if(!session&&!loading)return;
+    if(loading||[...session.project.uris.values()].some(saved=>saved.toString()===uri.toString())){
+      invalidate('源码已更新，点击「读取光标位置」重新讲解。');
+      followCursor();
     }
-  }),{dispose:clear});
+  }
+  const watcher=workspace.createFileSystemWatcher(sourceGlob);
+  sub.push(watcher,watcher.onDidChange(changed),watcher.onDidDelete(changed),
+    watcher.onDidCreate(uri=>{
+      if(!session||!workspace.isTrusted)return;
+      const root=workspace.getWorkspaceFolder(session.uri);
+      if(root&&workspace.getWorkspaceFolder(uri)===root&&!excluded(localName(root.uri,uri.fsPath))){
+        invalidate('项目有新文件，请重新读取。');followCursor();
+      }
+    }),
+    workspace.onDidChangeTextDocument(({document,contentChanges})=>{
+      if(contentChanges.length&&valid(document))changed(document.uri);
+    }),{dispose:clear});
 }

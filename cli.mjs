@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import {parseArgs} from 'node:util';
 import {decide} from './studio/records.js';
 import {show} from './studio/shared.js';
@@ -5,6 +6,8 @@ import {align} from './studio/alignment.js';
 import {findSource} from './core/source-map.mjs';
 
 const usage=[
+  'node cli.mjs explain [路径] [函数名、ID 或 相对文件:行号] [--json]  从当前目录的 C/C++ 入口开始讲解',
+  'node cli.mjs explain src/main.cpp:42               直接查看这一行所在的函数',
   'node cli.mjs features [路径] [功能名或ID] [--json]  查看功能目录或源码，默认项目为拾页',
   'node cli.mjs self                                  列出可运行的动作',
   'node cli.mjs self <动作>                           追踪一次运行',
@@ -49,6 +52,12 @@ async function main(){
   const [scope,action,query]=positionals;
   const optionId=values.try,expected=values.predict;
   const trial=optionId!==undefined||expected!==undefined;
+  if(scope==='explain'){
+    if(trial||positionals.length>3)throw Error(usage);
+    const {explainCommand}=await import('./core/explain-cli.mjs');
+    const {data,lines}=explainCommand(action,query);
+    return output(data,lines);
+  }
   if(scope==='features'){
     if(trial||positionals.length>3)throw Error(usage);
     const {featureCommand}=await import('./core/feature-cli.mjs');

@@ -194,3 +194,9 @@ GitHub 的 [v0.3.0 VSIX](https://github.com/aobo-han/Glassbox/releases/download/
 - `npm run verify:cli`：在临时目录安装 CLI 包，检查跨文件定位和边界条件。
 - `node checks/plugins/vscode.mjs`：在 Windows 临时环境安装 VSIX。VS Code 1.151+ 还会在隐藏的扩展宿主中核对选区和命令。
 - `node checks/plugins/codex.mjs`：在隔离配置中用本机 Codex 安装、读取示例、卸载。可传入 ZIP 解压目录核对发布包。
+
+### 复测两个入口
+
+构建后运行 `npm run verify:cli`、`npm run test:plugins`，Windows 再运行 `node checks/plugins/vscode.mjs`。跨端检查会在临时工程比较现象提问的结果，在两端交换记录，改动源码后检查旧行号、取消和确认复验、删除记录是否符合预期。
+
+运行 `npm run test:features` 时，部分框架用例需要额外环境。可选 React 测试依赖按已有锁文件执行 `npm ci --prefix integrations/react/runtime --legacy-peer-deps --ignore-scripts`。连续观察测试需设置 `GLASSBOX_PYTHON`（已装 FastAPI）、`GLASSBOX_VUE_RUNTIME`（已装 Vue 3、Vite、Vue 插件的临时目录）、`GLASSBOX_MYSQL_BIN`、`GLASSBOX_NEST_MODULES`（能解析 NestJS、TypeORM、mysql2 和 TypeScript 的依赖目录）、`GLASSBOX_JAVA_HOME` 及 `GLASSBOX_SPRING_LIBS`（解包的 Boot MVC/JPA 应用 lib 目录）。未设置的用例会提示跳过。另行运行旧的 `test:cycles` 或 `test:async` 时，先准备[隔离 SQL 引擎](../integrations/sql/README.md)。这些测试依赖不影响预览包构建。

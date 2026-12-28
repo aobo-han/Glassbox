@@ -12,7 +12,8 @@ using tmp=mkdtempDisposableSync(join(tmpdir(),'Glassbox 跨入口 '));
 const root=tmp.path;
 process.env.GLASSBOX_EXPLORATIONS_DIR=join(root,'.progress');
 writeFileSync(join(root,'main.js'),"document.querySelector('#save').addEventListener('click',()=>save());\nfunction save(){localStorage.setItem('value','1')}");
-writeFileSync(join(root,'index.html'),'<button id="save">保存位置</button>');
+writeFileSync(join(root,'index.html'),'<button id="save">保存位置</button><button id="help">打开帮助</button>');
+writeFileSync(join(root,'help.js'),"document.querySelector('#help').onclick=()=>alert('help')");
 writeFileSync(join(root,'save.test.mjs'),"import test from 'node:test';import {appendFileSync} from 'node:fs';\ntest('保存',()=>appendFileSync('visits','1'));");
 const client=projectWorker(fileURLToPath(new URL('../../plugins/vscode',import.meta.url)),root,[]);
 const cli=fileURLToPath(new URL('../../cli.mjs',import.meta.url));
@@ -48,8 +49,11 @@ try{
   assert.equal(hints.featureId,id);
   assert.ok(terminal(symptom).includes(hints.text));
   // A draft about another entry must not move the saved result to it.
-  const draft=await client.send({type:'save',id,question:'尚未查证的草稿',draft:true,result});
-  assert.match(terminal('r'),/待查问题：尚未查证的草稿[\s\S]*当前功能：保存位置[\s\S]*能通过/);
+  const other='打开帮助';
+  const help=await client.send({type:'question',id,question:other});
+  assert.ok(help.featureId&&help.featureId!==id);
+  const draft=await client.send({type:'save',id,question:other,draft:true,result});
+  assert.match(terminal('r'),/待查问题：打开帮助[\s\S]*位置：保存位置 · main\.js:1[\s\S]*能通过/);
   const unsent=await client.send({type:'resume',key:draft.key});
   assert.equal(unsent.state.answer,undefined);
   assert.equal(unsent.state.feature.id,id);

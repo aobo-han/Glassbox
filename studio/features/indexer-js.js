@@ -282,7 +282,7 @@ function analyze({file,text,offset},names,sources){
   return root;
 }
 
-export function javascript(sources){
+export function javascript(sources,links){
   const files=new Map(),globals=new Map(),roots=[],features=[],symbols=[];
   const names=controls(sources),counts=new Map();
   for(const script of scripts(sources)){
@@ -317,10 +317,19 @@ export function javascript(sources){
   const production=roots.some(root=>!testFile(root.file)&&(root.handlers.length||root.defs.length));
   for(const root of roots){
     if(production&&testFile(root.file))continue;
+    const events=links&&new Map(root.handlers.filter(h=>h.fn?.inline).map(h=>[h.fn,h.at]));
     for(const scope of root.scopes){
       if(scope.expression)expressions.set(scope.expression,scope);
       for(const call of scope.calls){
         const fn=resolve(scope,call.callee);
+        if(links&&call.at){
+          let owner=scope;
+          while(owner.callback)owner=owner.outer;
+          links.push({from:events.get(owner)||owner.item||call.at,to:fn?.item,at:call.at,
+            context:!owner.item?(owner===scope?'模块顶层':'回调'):undefined,
+            method:prop(call.callee),receiver:call.callee.object?.name,
+            args:call.node.arguments.slice(0,2).map(literal)});
+        }
         if(!fn?.item)continue;
         if(!callers.has(fn))callers.set(fn,[]);
         callers.get(fn).push({scope,call});

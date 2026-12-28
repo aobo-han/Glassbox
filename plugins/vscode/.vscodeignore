@@ -4,3 +4,14 @@
 !LICENSE
 !icon.svg
 !out/extension.cjs
+!out/catalog.mjs
+!out/workspace-reporter.mjs
+!out/acorn-LICENSE.txt
+!out/observe-worker.mjs
+!out/observe-journey.mjs
+!out/observe-asgi.py
+!out/observe-node-compile.cjs
+!out/observe-node-hook.cjs
+!out/GlassboxAgent.java
+!out/observe-LICENSE.txt
+!out/playwright-core/**

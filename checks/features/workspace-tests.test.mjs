@@ -69,3 +69,46 @@ test('测试模块加载失败需要展示失败原因，中止后不使用残�
   const stop=AbortSignal.timeout(250);
   await assert.rejects(runWorkspaceTests(tmp.path,readWorkspace(tmp.path).version,stop),{name:'TimeoutError'});
 });
+
+test('并发同名测试只关联各自通过后发出的、可在同版源码中定位的观察',async()=>{
+  using tmp=mkdtempDisposableSync(join(tmpdir(),'glassbox observations-'));
+  writeFileSync(join(tmp.path,'store.js'),'export const save = () => 1;\n   \n');
+  writeFileSync(join(tmp.path,'storage.test.mjs'),[
+    "import {test,describe} from 'node:test';",
+    "const note=(t,label,file='store.js',line=1)=>t.diagnostic('glassbox: '+JSON.stringify({file,line,label}));",
+    "describe('交错完成',{concurrency:true},()=>{",
+    "  test('同名',async t=>{await new Promise(r=>setTimeout(r,30));note(t,'慢');note(t,'慢');note(t,'第二次');});",
+    "  test('同名',t=>note(t,'快'));",
+    "  test('未通过',t=>{note(t,'失败');throw Error('expected')});",
+    "  test('已跳过',t=>{t.skip();note(t,'跳过')});",
+    "  test('无效',t=>{",
+    "    t.diagnostic('glassbox: {'); t.diagnostic('ordinary text');",
+    "    console.log('glassbox: '+JSON.stringify({file:'store.js',line:1,label:'日志'}));",
+    "    for(const path of ['../store.js','/store.js','missing.js','__proto__'])note(t,'越界',path);",
+    "    for(const line of [0,2,999,'1',1.1])note(t,'越界','store.js',line);",
+    "    for(const label of ['','x'.repeat(181),'a\\nb','\\x1b[2J'])note(t,label);",
+    "  });",
+    "  test('上限',t=>{for(let i=0;i<100;i++)note(t,'条目'+i)});",
+    "});"
+  ].join('\n'));
+  const {cases}=await runWorkspaceTests(tmp.path,readWorkspace(tmp.path).version);
+  assert.deepEqual(cases.map(c=>[c.file,c.line]),[4,5,6,7,8,15].map(n=>['storage.test.mjs',n]));
+  const site=label=>({file:'store.js',line:1,label});
+  assert.deepEqual(cases[0].observations,[site('慢'),site('第二次')]);
+  assert.deepEqual(cases[1].observations,[site('快')]);
+  for(const c of cases.slice(2,5))assert.equal('observations' in c,false);
+  assert.equal(cases[5].observations.length,12);
+});
+
+test('执行期间改动源码时，不能沿用报告中的旧位置',async()=>{
+  using tmp=mkdtempDisposableSync(join(tmpdir(),'glassbox changed-'));
+  writeFileSync(join(tmp.path,'store.js'),'export const value = 1;');
+  writeFileSync(join(tmp.path,'edit.test.mjs'),[
+    "import test from 'node:test';import {writeFileSync} from 'node:fs';",
+    "test('edit',t=>{",
+    "  t.diagnostic('glassbox: '+JSON.stringify({file:'store.js',line:1,label:'写入'}));",
+    "  writeFileSync('store.js','export const value = 2;');",
+    "});"
+  ].join('\n'));
+  await assert.rejects(runWorkspaceTests(tmp.path,readWorkspace(tmp.path).version),/源码发生变化/);
+});

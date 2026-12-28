@@ -1,0 +1,367 @@
+import {createInterface} from 'node:readline';
+import {Writable} from 'node:stream';
+import {resolve} from 'node:path';
+import {stripVTControlCharacters} from 'node:util';
+import {readWorkspace} from './workspace.mjs';
+import {createExplorer} from './explorer.mjs';
+import {verifyProject,verificationPlan,saveExploration,loadExploration,forgetExploration} from './explore-actions.mjs';
+import {flowPlan,createFlow} from './observe-flow.mjs';
+
+const pageSize=8;
+const at=({file,line})=>file+':'+line;
+const first=f=>f.groups[0].items[0];
+const label=f=>first(f).kind==='function'?(f.name==='main'?'程序入口 main':'函数 '+f.name):f.name;
+const position=({file,line,column})=>file?{file,line,column}:{};
+const help=[
+  '输入编号打开一项；b 返回上一步，m 回目录，n / p 翻页。',
+  '输入 /关键词 搜索功能；直接问「保存在哪里」「谁调用它」「返回值是什么」。',
+  '输入 文件:行号 定位，当前文件可用 :行号。用 [ 和 ] 向前、向后读源码。',
+  's 查看当前位置的上下游，v 预览验证方式，确认后才运行项目。',
+  '选中可观察的按钮后，输入 v 或「观察」自动点击并记录变化。可用 v 加空格写下预测。',
+  '输入 f 或「流程」连续操作项目的页面，按编号填表、点击、刷新，输入「结束」查看完整记录。',
+  'e 回看已有结果，不重新执行。o 查看其他用例，t 查看本次验证的线程。',
+  'w 保存当前页的位置、问题和验证结果，覆盖本工程的上次记录。r 继续，d 删除记录。',
+  'u 重新读取改动后的源码，? 查看帮助，q 退出。也可输入对应的中文指令。'
+];
+
+// Keep the numbered destinations explicit: a call site and the definition
+// it leads to are different locations, including when they share a file.
+function destinations(feature){
+  const links=[];
+  const seen=new Set();
+  for(const {name,items} of feature.groups){
+    const [site,target]=items;
+    if(site.kind==='call'&&target){
+      links.push({label:name+' · '+site.file+':'+site.focus+' →',file:target.file,line:target.focus,column:target.column,definition:true});
+      continue;
+    }
+    for(const item of items){
+      const {file,focus:line}=item,key=file+':'+line+':'+item.column;
+      if(item===first(feature)||seen.has(key))continue;
+      seen.add(key);
+      links.push({feature,file,line,column:item.column,label:name+' · '+item.label});
+    }
+  }
+  return links;
+}
+
+function relations(links){
+  const rows=[];
+  for(const link of links){
+    const {from,to,kind,target}=link;
+    rows.push({...link,label:from+' → '+to+' · '+kind});
+    if(target&&(target.file!==link.file||target.line!==link.line||target.column!==link.column)){
+      rows.push({...target,label:'  ↳ '+to+' 的定义'});
+    }
+  }
+  return rows;
+}
+
+async function verify(root,ex,id,position,read,print,signal,all,expected){
+  const plan=verificationPlan(ex,id,all);
+  print(plan.description);
+  if(plan.files)print('若要检查全部 '+plan.total+' 个测试文件，可回车取消后输入 v all。');
+  if(plan.kind==='none')return;
+  const inputs=[];
+  let prediction;
+  if(plan.kind==='browser'){
+    prediction=expected||'';
+  }else if(plan.kind==='native'){
+    print('依次输入两组标准输入。直接回车表示空输入，换行可写成 \\n。');
+    for(const side of ['A','B']){
+      const text=await read('输入 '+side+'：');
+      if(text==null)return;
+      inputs.push(text.replaceAll('\\n','\n'));
+    }
+    const choice=await read('预测输出和退出码：1 不变，2 改变（回车取消）：');
+    if(['1','不变','same'].includes(choice))prediction='same';
+    if(['2','改变','change'].includes(choice))prediction='change';
+  }else{
+    prediction=(await read('你预测会发生什么？（回车取消）：'))?.trim();
+  }
+  if(plan.kind!=='browser'&&!prediction)return;
+  const confirm=await read('仅在信任此项目时输入「运行」或 run 确认，其他输入取消：');
+  if(!['运行','run'].includes(confirm))return;
+  print(plan.kind==='browser'?'正在自动点击「'+plan.action+'」并观察运行过程…（Ctrl+C 停止）':'正在验证…');
+  return verifyProject(root,ex,{id,position,prediction,inputs,signal,all});
+}
+
+async function followFlow(root,ex,plan,read,print,signal){
+  if(!plan)return print('这个工程暂不支持连续观察。按 v 查看可用的验证方式。');
+  print(plan.description);
+  const confirm=await read('仅在信任此项目时输入「运行」或 run 确认，其他输入取消：');
+  if(!['运行','run'].includes(confirm)||signal.aborted)return print('未运行项目。');
+  const flow=createFlow(root,ex,print);
+  let closing,result,action,search='';
+  const close=()=>closing??=Promise.resolve(flow.close());
+  signal.addEventListener('abort',close,{once:true});
+  try{
+    print('正在打开页面…（Ctrl+C 停止）');
+    let state=await flow.step();
+    while(!signal.aborted){
+      const text=state.result?.text,previous=result?.text||'';
+      if(text){
+        const added=text.startsWith(previous)?text.slice(previous.length).trim():text;
+        if(added)print(added);
+        result=state.result;
+      }
+      print('','当前页面 · '+state.page);
+      const options=state.actions.filter(a=>a.label.toLowerCase().includes(search));
+      for(const {id,label,input} of options)print('  '+id+'. '+(input?'填写 · ':'')+label);
+      if(!options.length)print(search?'没有匹配的操作，输入 / 查看全部。':'当前页面没有可用操作。');
+      const hint=search?'，/ 显示全部':state.actions.length>8?'，/关键词 筛选':'';
+      const choice=(await read('流程 › 输入操作编号'+hint+'，b 或「结束」查看记录：'))?.trim();
+      if(choice==null||['b','返回','结束','停止','q','退出','exit'].includes(choice))break;
+      if(choice.startsWith('/')){search=choice.slice(1).trim().toLowerCase();continue}
+      action=options.find(a=>String(a.id)===choice);
+      if(!action){print('请选择当前页面的操作编号。');continue}
+      let value;
+      if(action.input){
+        value=await read(action.secret?'输入密码（不回显，回车取消）：':'输入内容（回车取消）：',action.secret);
+        if(value==null)break;
+        if(!value)continue;
+      }
+      print('正在观察…');
+      state=await flow.step({id:action.id,value});
+      search='';
+    }
+  }catch(e){
+    if(!signal.aborted)print('连续观察中断：'+(action?.secret?'密码输入未完成。':e.message));
+  }finally{
+    signal.removeEventListener('abort',close);
+    await close();
+  }
+  if(!result)print('没有采集到运行记录。');
+  return result;
+}
+
+export async function exploreCommand(input='.'){
+  if(!input.trim())throw Error('请指定工程目录。');
+  const root=resolve(input);
+  let ex=createExplorer(readWorkspace(root));
+  const terminal=!!(process.stdin.isTTY&&process.stdout.isTTY);
+  // Keep one reader for the entire session, including pasted/piped lines.
+  // Suppress terminal redraws as well as history while reading a password.
+  let hidden=false,plan;
+  const output=new Writable({write(chunk,encoding,done){
+    if(!hidden)process.stdout.write(chunk);
+    done();
+  }});
+  Object.defineProperty(output,'columns',{get:()=>process.stdout.columns});
+  const rl=createInterface({input:process.stdin,output,terminal,crlfDelay:Infinity});
+  rl.on('history',history=>{if(hidden)history.shift()});
+  const session=new AbortController();
+  rl.on('SIGINT',()=>{session.abort();rl.close()});
+  const stream=rl[Symbol.asyncIterator]();
+  function print(...lines){
+    const text=stripVTControlCharacters(lines.join('\n'));
+    console.log(text.replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g,''));
+  }
+  async function read(prompt,secret=false){
+    if(secret&&process.stdin.isTTY&&!terminal)throw Error('需要交互式终端才能输入密码。');
+    if(terminal){rl.setPrompt(prompt);rl.prompt()}
+    else if(prompt!=='› ')print(prompt);
+    hidden=secret&&terminal;
+    try{return (await stream.next()).value}
+    finally{if(hidden){hidden=false;print('')}}
+  }
+
+  let view;
+  const history=[];
+  const summaries=new Map();
+  function open(next){
+    if(view)history.push(view);
+    if(history.length>50)history.shift();
+    view={page:0,rows:[],...next};
+  }
+  function menu(term=''){
+    const matches=term?ex.search(term):ex.features;
+    open({title:(term?'搜索「'+term+'」':'功能目录')+' · '+matches.length+' 项',
+      text:matches.length?'':'没有匹配的功能。试试其他词，或直接提问。',
+      rows:matches.map(f=>({feature:f,label:f.display||label(f),file:first(f).file,line:first(f).focus,column:first(f).column}))});
+  }
+  function focus(site,keep=true){
+    const {file,line,column}=site;
+    // A shared helper may be reachable from dozens of unrelated actions.
+    // Only explicit destinations switch away from the chosen action.
+    const prior=keep?view?.feature:undefined;
+    const selected=site.featureId&&ex.features.find(f=>f.id===site.featureId);
+    const feature=selected||site.feature||(!site.definition&&prior)||
+      (!keep||!view?.result?ex.at(file,line,column):undefined);
+    const inherited=keep&&(prior===feature||(!prior&&!view?.result))?context():{};
+    const source=ex.source(file,line);
+    if(feature&&!summaries.has(feature)){
+      const {text,sites}=ex.answer('这个功能是怎么工作的？',feature.id);
+      summaries.set(feature,{text,sites,rows:destinations(feature)});
+    }
+    const {text,sites,rows=[]}=summaries.get(feature)||{};
+    const detail=feature&&first(feature).kind==='function'?
+      sites.find(s=>s.file===file&&s.line===line&&s.label!==first(feature).label)?.label:'';
+    const samePlace=s=>s.file===file&&s.line===line;
+    const verification=inherited.result?.sites.find(s=>samePlace(s)&&s.label===site.label)||
+      inherited.result?.sites.find(samePlace)||inherited.result?.others?.find(samePlace);
+    const local=feature?.id.startsWith('js:')?relations(ex.structure(feature.id,position(site))):[];
+    const heading=verification?'验证位置'+(feature?' · '+label(feature):''):(feature?label(feature):'源码');
+    open({title:heading+' · '+at(site),...inherited,feature,file,line,column,
+      text:[verification?.label||text,source,detail].filter(Boolean).join('\n'),rows:local.length?local:rows});
+  }
+  function context(){
+    const {feature,question,questionPosition,result}=view;
+    return {feature,...position(view),question,questionPosition,result};
+  }
+  function answer(question,questionPosition=position(view)){
+    let response=ex.answer(question,view.feature?.id,questionPosition,view.result);
+    // A directory question can identify an action before any source line
+    // has been opened. Do not choose the first of several possible actions.
+    const selected=response.featureId&&ex.features.find(f=>f.id===response.featureId);
+    const changed=selected&&selected!==view.feature;
+    if(changed&&questionPosition.file){
+      questionPosition={};
+      response=ex.answer(question,selected.id,questionPosition);
+    }
+    open({title:(response.kind==='flow'?'本次实测 · ':'本机源码 · ')+question,
+      ...(changed?{feature:selected}:context()),question,questionPosition,text:response.text,rows:response.sites});
+  }
+  function evidence(result){
+    const title=result.kind==='flow'?'连续观察记录':result.kind==='browser'?'实际运行记录':'运行验证';
+    open({title,...context(),result,text:result.text,rows:result.sites,showingResult:true});
+  }
+  function render(){
+    const {title,text,rows,page}=view;
+    const list=view.threads||rows;
+    const start=page*pageSize,pages=Math.ceil(list.length/pageSize);
+    print('',title+(pages>1?'  第 '+(page+1)+' / '+pages+' 页':''));
+    if(view.question&&!/^本(?:机源码|次实测) · /.test(title))print('问题：'+view.question);
+    if(view.feature&&!view.file)print('当前功能：'+label(view.feature));
+    if(view.file&&!title.endsWith(at(view)))print('位置：'+(view.feature?label(view.feature)+' · ':'')+at(view));
+    if(text)print(text);
+    for(const [i,row] of list.slice(start,start+pageSize).entries()){
+      print(view.threads?'  '+row:'  '+(start+i+1)+'. '+row.label+'  '+at(row));
+    }
+    const browser=view.feature?.action&&verificationPlan(ex,view.feature.id).kind==='browser';
+    if(view.showingResult&&view.result?.kind==='flow')print('输入「第 3 步」「前端请求」「后端处理」或「刷新后数据库怎么读写」筛选记录。');
+    const keys=[rows.length?'编号查看':'',pages>1?'n/p 翻页':'',history.length?'b 返回':'',
+      view.file?'[ ] 读源码':'/ 搜索','s 结构',plan&&!view.feature&&!view.file?'f 连续观察':'',
+      view.result&&!view.showingResult?'e 结果':browser?'v 观察实际运行':'v 验证',
+      view.result?.others?.length?(['browser','flow'].includes(view.result.kind)?'o 其他执行位置':'o 其他用例'):'',view.result?.threads?.length?'t 线程':'',
+      view.file||view.result||view.question?'w 保存':'r 继续','? 帮助','q 退出'];
+    print(keys.filter(Boolean).join('  '));
+  }
+  function start(){
+    history.length=0;
+    summaries.clear();
+    view=undefined;
+    plan=flowPlan(root,ex);
+    print('Glassbox · '+ex.project.name+'   本机源码快照，修改后按 u 刷新。',
+      '直接输入问题，例如「保存在哪里」「谁调用它」。只有确认验证后才会运行项目。');
+    if(ex.features.some(f=>f.action&&verificationPlan(ex,f.id).kind==='browser'))print('用 /按钮文字 搜索，输入编号选中，再按 v 预览自动点击和观察。');
+    menu();
+    render();
+  }
+
+  async function step(line){
+    const {feature,question,result,rows,page}=view;
+    const id=feature?.id;
+    const observe=feature?.action&&verificationPlan(ex,id).kind==='browser'&&line.match(/^(?:v|观察)\s+(.+)$/);
+    if(!line||['?','h','help','帮助'].includes(line))return print(...help);
+    if(['b','返回'].includes(line)){
+      if(!history.length)return print('已在目录。');
+      view=history.pop();
+      // Keep observations reachable when backing out of a structure or a
+      // question. Never attach them to a different action or older result.
+      if(result&&feature&&view.feature===feature&&!view.result)view.result=result;
+    }else if(['m','目录'].includes(line)){
+      menu();
+    }else if(['n','下一页','p','上一页'].includes(line)){
+      const next=page+(['n','下一页'].includes(line)?1:-1);
+      if(next<0||next*pageSize>=(view.threads||rows).length)return print('没有更多页了。');
+      view.page=next;
+    }else if(/^\d+$/.test(line)){
+      const site=rows[Number(line)-1];
+      if(!site)return print('请选择列表中的编号。');
+      focus(site);
+    }else if(line[0]==='/'||line.startsWith('搜索 ')){
+      const term=line.replace(/^(?:\/|搜索 )/,'').trim();
+      if(!term)return print('在 / 后输入要找的词，例如 /保存。');
+      menu(term);
+    }else if(/[:：]\d+$/.test(line)){
+      const [,path,n]=line.match(/^(.*)[:：](\d+)$/);
+      const file=path.replaceAll('\\','/')||view.file;
+      if(!file)return print('请指定文件，例如 main.cpp:5。');
+      const related=feature?.groups.some(g=>g.items.some(i=>i.file===file&&i.start<=n&&i.end>=n));
+      focus({file,line:Number(n)},!path||file===view.file||related);
+    }else if(['[',']'].includes(line)){
+      if(!view.file)return print('先输入编号打开源码。');
+      const count=ex.project.sources[view.file].split('\n').length;
+      const target=Math.max(1,Math.min(count,view.line+(line===']'?9:-9)));
+      if(target===view.line)return print('已到文件边界。');
+      focus({file:view.file,line:target});
+    }else if(['s','结构','架构'].includes(line)){
+      const links=ex.structure(id,position(view));
+      open({title:'源码结构 · '+(feature?label(feature):'整个项目'),...context(),
+        text:links.length?'从源码推断的关联，输入编号看依据。':'未找到可定位的关联。',
+        rows:relations(links)});
+    }else if(['f','流程','连续观察'].includes(line)){
+      const observed=await followFlow(root,ex,plan,read,print,session.signal);
+      if(!observed)return;
+      // A sequence can span unrelated actions. Keep it at project scope.
+      if(feature||view.file||view.question||view.result)menu();
+      view.result=observed;
+      evidence(observed);
+    }else if(['v','观察','验证','v all','全部验证'].includes(line)||observe&&verificationPlan(ex,id).kind==='browser'){
+      const observed=await verify(root,ex,id,position(view),read,print,session.signal,line==='v all'||line==='全部验证',observe?.[1]);
+      if(!observed)return print('未运行项目。');
+      if(!view.showingResult&&!view.threads&&!view.showingOthers)view.result=observed;
+      evidence(observed);
+    }else if(['e','结果'].includes(line)){
+      if(!result)return print('当前没有验证结果。按 v 预览验证。');
+      evidence(result);
+    }else if(['o','其他用例'].includes(line)){
+      if(!result?.others?.length)return print('当前没有其他用例。');
+      open({title:['browser','flow'].includes(result.kind)?'其他执行位置':'其他用例 · 不代表当前功能被执行',...context(),rows:result.others,showingOthers:true});
+    }else if(['t','线程','threads'].includes(line)){
+      if(!result?.threads?.length)return print('当前没有线程记录。按 v 查看可用的验证方式。');
+      open({title:'运行线程 · '+result.threads.length+' 条',...context(),threads:result.threads});
+    }else if(['w','保存'].includes(line)){
+      if(!view.file&&!feature&&!question&&!result)return print('先选一个功能、提问或完成验证。');
+      saveExploration(root,ex,{id,...position(view),question,questionPosition:view.questionPosition,result});
+      return print('已保存到本机。下次在同一工程按 r 继续。');
+    }else if(['r','继续','恢复'].includes(line)){
+      const saved=loadExploration(root,ex);
+      if(!saved)return print('此工程还没有保存的记录。');
+      if(saved.stale)return print('源码版本已变化，不能沿用旧位置。按 u 刷新后重新选择。');
+      const target=ex.features.find(f=>f.id===saved.id);
+      if(saved.result?.kind==='flow'){
+        menu();
+        view.result=saved.result;
+        if(saved.file)focus(position(saved));
+      }else if(saved.file)focus({feature:target,...position(saved)},false);
+      else if(target)focus({feature:target,file:first(target).file,line:first(target).focus,column:first(target).column},false);
+      else menu();
+      view.result=saved.result;
+      if(saved.question)answer(saved.question,saved.questionPosition);
+      if(saved.result)evidence(saved.result);
+      print('已恢复本机记录，未重新运行项目。');
+    }else if(['d','删除'].includes(line)){
+      const confirm=await read('输入「删除」或 delete 清除此工程的本机记录，其他输入取消：');
+      if(!['删除','delete'].includes(confirm))return print('已取消。');
+      forgetExploration(root);
+      return print('已删除此工程的本机记录。');
+    }else if(['u','刷新'].includes(line)){
+      ex=createExplorer(readWorkspace(root));
+      return start();
+    }else{
+      answer(line.replace(/^(?:问\s+|\?\s*)/,''));
+    }
+    render();
+  }
+  try{
+    start();
+    for(;;){
+      const line=(await read('› '))?.trim();
+      if(line==null||['q','退出','exit'].includes(line))return;
+      try{await step(line)}
+      catch(error){print('Glassbox：'+error.message)}
+    }
+  }finally{rl.close()}
+}

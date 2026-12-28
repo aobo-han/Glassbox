@@ -27,29 +27,33 @@ function choices(matches,version,reason){
     const {file,focus:line}=groups[0].items[0];
     return {id,name,file,line};
   });
-  const lines=[reason,'把「文件:行号」或 ID 加在项目路径后，例如 "'+at(choices[0].file,choices[0].line)+'"：',''];
+  const lines=[reason,matches.some(f=>definition(f).column!==undefined)?
+    '同一位置有多个定义，请把 ID 加在项目路径后，例如 "'+choices[0].id+'"：':
+    '把「文件:行号」或 ID 加在项目路径后，例如 "'+at(choices[0].file,choices[0].line)+'"：',''];
   for(const {name,file,line,id} of choices)lines.push(at(file,line)+'  '+name+'  ['+id+']');
   return result({kind:'choices',version,choices},lines);
 }
 
 function explain(sources,index,version,file,focus,feature){
-  // Two definitions may share a line. Preserve the exact name/ID selection.
-  if(feature&&feature!==index.features[0]){
-    index={...index,features:[feature,...index.features.filter(f=>f!==feature)]};
-  }
-  const {name,line,start,end,steps,callers,outline}=lesson(sources,file,focus,null,'explain',index);
+  const column=feature?definition(feature).column:undefined;
+  const {name,line,start,end,steps,callers,outline}=lesson(sources,file,focus,null,'explain',index,column);
   const data={kind:'explanation',version,id:feature?.id,name,file,line,focus,start,end,steps,callers,outline};
   const lines=[at(file,focus)+'  '+name+(line!==focus?'（定义在第 '+line+' 行）':''),''];
   const examples=new Set(steps.filter(s=>s.example).map(s=>s.line));
-  const ranked=steps.filter(s=>s.example||s.target||!examples.has(s.line))
-    .sort((a,b)=>Number(a.line<focus)-Number(b.line<focus));
-  const visible=ranked.slice(0,6);
+  const ranked=steps.filter(s=>s.example||s.target||!examples.has(s.line));
+  const forward=ranked.filter(s=>s.line>=focus);
+  const visible=forward.slice(0,6);
+  // A line is the smallest addressable page. Never recommend the same
+  // location again or wrap back to an earlier part of a long function.
+  while(visible.length<forward.length&&forward[visible.length].line===visible.at(-1).line)visible.push(forward[visible.length]);
+  const rest=forward.slice(visible.length);
+  if(visible.length<6)visible.push(...ranked.filter(s=>s.line<focus).slice(visible.length-6));
   for(const step of visible){
+    if(step.line<focus&&step===visible[forward.length])lines.push('前面的相关步骤：');
     lines.push('第 '+step.line+' 行 · '+(step.example||step.detail));
     if(step.target)lines.push('  → '+step.target.label+'  '+at(step.target.file,step.target.focus));
   }
   if(!steps.length)lines.push('这里没有识别出可逐步说明的语句。'+outline);
-  const rest=ranked.slice(visible.length);
   const calls=rest.filter(s=>s.target).slice(0,3);
   if(calls.length)lines.push('其他可能调用：'+calls.map(s=>s.target.label+'  '+at(s.target.file,s.target.focus)).join('、'));
   if(rest.length)lines.push('更多步骤可指定行号查看，例如 '+at(file,rest[0].line)+'。');
@@ -83,11 +87,12 @@ export function explainCommand(input='.',selector){
     const file=findFile(input,point[1],sources),line=Number(point[2]);
     const count=sources[file].split('\n').length;
     if(!Number.isSafeInteger(line)||line<1||line>count)throw Error('行号超出范围，请输入 1 到 '+count+'。');
-    const hit=functions.find(f=>{
+    const hits=functions.filter(f=>{
       const item=definition(f);
       return item.file===file&&item.start<=line&&line<=item.end;
     });
-    return explain(sources,index,version,file,line,hit);
+    if(hits.length>1)return choices(hits,version,'这一行属于多个函数，请选择要查看的定义。');
+    return explain(sources,index,version,file,line,hits[0]);
   }
   let matches;
   if(selector!==undefined){

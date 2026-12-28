@@ -11,6 +11,10 @@ exports.run=async()=>{
   const extension=vscode.extensions.getExtension('aobo-han.glassbox-code');
   assert.ok(extension,'Glassbox is not loaded by the Extension Host.');
   const commands=[];
+  const catalog=await vscode.commands.executeCommand('glassbox.catalog');
+  assert.ok(catalog?.total>=4,'Expected indexed definitions in the installed extension: '+JSON.stringify(catalog));
+  assert.equal(catalog.name,'project');
+  commands.push('glassbox.catalog → '+catalog.total+' entries');
   for(const [command,file,lang,row,name,line] of [
     ['glassbox.explain','src/积分.c','c',6,'main',5],
     ['glassbox.practice','src/result.cpp','cpp',3,'passed',2]

@@ -5,15 +5,18 @@ import {show} from './studio/shared.js';
 import {align} from './studio/alignment.js';
 import {findSource} from './core/source-map.mjs';
 
+const command=import.meta.url.includes('/node_modules/')?'glassbox':'node cli.mjs';
 const usage=[
-  'node cli.mjs explain [路径] [函数名、ID 或 相对文件:行号] [--json]  从当前目录的 C/C++ 入口开始讲解',
-  'node cli.mjs explain src/main.cpp:42               直接查看这一行所在的函数',
-  'node cli.mjs features [路径] [功能名或ID] [--json]  查看功能目录或源码，默认项目为拾页',
-  'node cli.mjs self                                  列出可运行的动作',
-  'node cli.mjs self <动作>                           追踪一次运行',
-  'node cli.mjs self <动作> --try <条件> --predict <预测>',
-  'node cli.mjs self find <关键词>                    在源码中查找',
-  'same 表示预测不变，change 表示预测改变。加 --json 可取得结构化结果。'
+  '在工程目录打开终端，输入 '+command+' 即可连续阅读。输入编号看源码，直接输入问题，b 返回。',
+  command+' explore [目录]                      进入连续探索，默认当前目录',
+  command+' features .                          查看当前工程的功能目录',
+  command+' features [路径] [功能名或 ID]       指定功能看源码；省略路径则展示内置示例「拾页」',
+  command+' explain [路径] [函数名、ID 或 文件:行号]  从 C/C++ 入口或指定位置开始讲解',
+  command+' explain src/main.cpp:42             查看这一行所在的函数',
+  command+' self                                列出可运行的 Glassbox 自查动作',
+  command+' self <动作> [--try <条件> --predict same|change]',
+  command+' self find <关键词>                  在 Glassbox 源码中查找',
+  'same 表示预测不变，change 表示预测改变。非交互命令加 --json 可取得结构化结果。'
 ].join('\n');
 const args=process.argv.slice(2);
 let json=args.includes('--json');
@@ -48,10 +51,16 @@ async function main(){
   json=!!values.json;
   const flags=tokens.filter(t=>t.kind==='option').map(t=>t.name);
   if(new Set(flags).size!==flags.length)throw Error('同一个参数只能指定一次。');
-  if(values.help||!args.length)return output({usage},[usage]);
+  const interactive=!args.length&&process.stdin.isTTY&&process.stdout.isTTY;
+  if(values.help||(!args.length&&!interactive))return output({usage},[usage]);
   const [scope,action,query]=positionals;
   const optionId=values.try,expected=values.predict;
   const trial=optionId!==undefined||expected!==undefined;
+  if(scope==='explore'||interactive){
+    if(trial||json||positionals.length>2)throw Error(usage);
+    const {exploreCommand}=await import('./core/explore-cli.mjs');
+    return exploreCommand(action);
+  }
   if(scope==='explain'){
     if(trial||positionals.length>3)throw Error(usage);
     const {explainCommand}=await import('./core/explain-cli.mjs');
@@ -62,6 +71,7 @@ async function main(){
     if(trial||positionals.length>3)throw Error(usage);
     const {featureCommand}=await import('./core/feature-cli.mjs');
     const {data,lines}=featureCommand(action,query);
+    if(action===undefined)lines.unshift('内置示例「拾页」。用 '+command+' features . 看当前工程，或用 '+command+' explore 连续阅读。','');
     return output(data,lines);
   }
   if(scope!=='self'||positionals.length>(action==='find'?3:2))throw Error(usage);
@@ -86,7 +96,13 @@ async function main(){
     ]);
   }
   const selected=actions.find(a=>a.id===action);
-  if(!selected)throw Error('未知动作。运行 node cli.mjs self 查看可选动作。');
+  if(!selected)throw Error('未知动作。运行 '+command+' self 查看可选动作。');
+  if(action==='storage'&&!process.env.PLAYWRIGHT_MODULE){
+    try{import.meta.resolve('playwright-core')}
+    catch{
+      throw Error('storage 需要 Playwright 和 Chromium。请在 Glassbox 源码仓库根目录依次运行 npm ci、npx playwright-core install chromium、node cli.mjs self storage。也可用 '+command+' self contrast 做无需浏览器的对照。');
+    }
+  }
   if(trial){
     const option=selected.options.find(o=>o.id===optionId);
     if(!option)throw Error('这个动作没有该条件。可用条件：'+selected.options.map(o=>o.id).join('、'));
@@ -111,7 +127,7 @@ async function main(){
   }
   if(run.options.length)lines.push('','试一次对照：预测不变用 same，预测改变请换成 change。');
   for(const o of run.options)lines.push(o.label+' · 观察「'+o.metric+'」',
-    'node cli.mjs self '+action+' --try '+o.id+' --predict same');
+    command+' self '+action+' --try '+o.id+' --predict same');
   output({kind:'trace',...run},lines);
 }
 

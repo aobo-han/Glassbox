@@ -1,8 +1,8 @@
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdtempDisposableSync,readFileSync,statSync} from 'node:fs';
+import {accessSync,constants,mkdtempSync,rmSync,readFileSync,statSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {isAbsolute,join} from 'node:path';
+import {delimiter,isAbsolute,join} from 'node:path';
 import {parse} from '../studio/importer/acorn.js';
 import {readWorkspace} from './workspace.mjs';
 
@@ -15,16 +15,22 @@ let running=false,latest;
 
 // Never run package scripts, shell strings, browser-supplied paths or test
 // names. Restrict discovery to actual top-level Node test imports.
-function isTest(file,source){
+export function isTest(file,source,titles){
   if(!/\.test\.[cm]?js$/i.test(file)||/[?*\[\]{}]/.test(file)||
     /(^|\/)(?:__fixtures__|fixtures?|examples?|samples?|node_modules)\//i.test(file))return false;
   try{
     const {body}=parse(source,{sourceType:file.endsWith('.cjs')?'script':'module',ecmaVersion:'latest'});
-    return body.some(stmt=>{
+    const found=body.some(stmt=>{
       if(stmt.type==='ImportDeclaration')return stmt.source.value==='node:test';
       return stmt.declarations?.some(({init})=>init?.type==='CallExpression'&&
         init.callee.name==='require'&&init.arguments[0]?.value==='node:test');
     });
+    if(found&&titles)for(const {expression} of body){
+      if(expression?.type!=='CallExpression'||!['test','it','describe'].includes(expression.callee.name))continue;
+      const name=expression.arguments[0]?.value;
+      if(typeof name==='string')titles.push(name);
+    }
+    return found;
   }catch{return false}
 }
 
@@ -41,7 +47,7 @@ function inspect(root,version){
 // On timeout stop only the test process we own, including any subprocesses
 // (for example a temporary SQL engine). Closing the UI isn't a timeout:
 // leave normal test teardown in control when the user leaves the page.
-function terminate(child){
+export function terminate(child){
   if(!child.pid||child.exitCode!==null||child.signalCode!==null)return;
   if(process.platform!=='win32'){
     try{process.kill(-child.pid,'SIGKILL')}catch{child.kill('SIGKILL')}
@@ -53,12 +59,34 @@ function terminate(child){
   kill.on('exit',code=>{if(code)child.kill()});
 }
 
-async function execute(root,file,signal){
-  using tmp=mkdtempDisposableSync(join(tmpdir(),'glassbox-run-'));
-  const output=join(tmp.path,'result.json');
+// Electron's execPath is the editor. Resolve a real Node from absolute PATH
+// entries before changing cwd; Windows must not pick a local node.exe there.
+export function nodeExecutable(){
+  if(!process.versions.electron&&/(?:^|[\\/])node(?:\.exe)?$/i.test(process.execPath))return process.execPath;
+  const path=Object.entries(process.env).find(([k])=>k.toLowerCase()==='path')?.[1]||'';
+  for(const item of path.split(delimiter)){
+    const dir=item.replace(/^"|"$/g,'');
+    if(!isAbsolute(dir))continue;
+    const file=join(dir,process.platform==='win32'?'node.exe':'node');
+    try{
+      if(!statSync(file).isFile())continue;
+      accessSync(file,constants.X_OK);
+      return file;
+    }catch{ /* Try the next PATH entry. */ }
+  }
+  throw Error('未找到 Node.js，请安装 Node.js 24 并重启编辑器。');
+}
+
+async function execute(node,root,file,signal){
+  const dir=mkdtempSync(join(tmpdir(),'glassbox-run-'));
+  try{return await runFile(node,root,file,signal,join(dir,'result.json'))}
+  finally{rmSync(dir,{force:true,recursive:true,maxRetries:3})}
+}
+
+async function runFile(node,root,file,signal,output){
   // One child per file keeps modules and global state isolated. The reporter
   // runs in that process, so its Worker events are from the tested program.
-  const child=spawn(process.execPath,['--test','--test-isolation=none','--test-timeout=90000',
+  const child=spawn(node,['--test','--test-isolation=none','--test-timeout=90000',
     '--test-reporter='+reporter,'--test-reporter-destination='+output,'./'+file],{
     cwd:root,windowsHide:true,stdio:'ignore',detached:process.platform!=='win32',
     env:Object.fromEntries(Object.entries(process.env).filter(([key])=>environment.test(key)))
@@ -83,20 +111,27 @@ async function execute(root,file,signal){
   return {...report,file,pid:child.pid};
 }
 
-export async function runWorkspaceTests(root,version,signal){
-  const {project,files,reason}=inspect(root,version);
+export async function runWorkspaceTests(root,version,signal,selected){
+  const {project,files:discovered,reason}=inspect(root,version);
   if(reason)throw Error(reason);
+  // Only narrow the local discovery set. The HTTP endpoint always runs it all.
+  const files=selected?discovered.filter(file=>selected.includes(file)):discovered;
+  if(selected&&(!files.length||files.length!==selected.length))throw Error('测试范围已变化，请刷新后重试。');
   const end=AbortSignal.timeout(120000);
   const stop=signal?AbortSignal.any([signal,end]):end;
-  const start=epoch(),cases=[],lanes=[];
-  const sourceLine=site=>site&&Object.hasOwn(project.sources,site.file)&&Number.isInteger(site.line)
-    &&site.line>0&&!!project.sources[site.file].split('\n')[site.line-1]?.trim();
+  const start=epoch(),cases=[],lanes=[],lines=new Map(),node=nodeExecutable();
+  function sourceLine(site){
+    if(!site||typeof site.file!=='string'||!Object.hasOwn(project.sources,site.file)||
+      !Number.isSafeInteger(site.line)||site.line<1)return false;
+    if(!lines.has(site.file))lines.set(site.file,project.sources[site.file].split('\n'));
+    return !!lines.get(site.file)[site.line-1]?.trim();
+  }
   let index=0,error;
   async function next(){
     while(index<files.length&&!error){
       stop.throwIfAborted();
       try{
-        const {file,pid,started,ended,workers,cases:rows}=await execute(root,files[index++],stop);
+        const {file,pid,started,ended,workers,cases:rows}=await execute(node,root,files[index++],stop);
         const relative=time=>ms(Math.max(0,time-start));
         lanes.push({file,pid,threadId:0,start:relative(started),end:relative(ended)});
         for(const {threadId,start:begin,end:finish,site} of workers){
@@ -106,8 +141,13 @@ export async function runWorkspaceTests(root,version,signal){
           lanes.push(lane);
         }
         for(const row of rows){
-          if(!sourceLine(row)){row.file=file;row.line=1}
-          cases.push({...row,duration:ms(row.duration),pid});
+          const {observations,...entry}=row;
+          if(!sourceLine(row)){entry.file=file;entry.line=1}
+          else if(row.status==='pass'&&row.ok&&Array.isArray(observations)){
+            const valid=observations.filter(sourceLine);
+            if(valid.length)entry.observations=valid;
+          }
+          cases.push({...entry,duration:ms(row.duration),pid});
         }
         if(cases.length>2000||lanes.length>1000)throw Error('测试数据超出本地显示上限，请选择较小的目录。');
       }catch(e){error=e}

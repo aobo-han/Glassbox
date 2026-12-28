@@ -34,11 +34,39 @@ function observe(worker){
 }
 process.on('worker',observe);
 
+// In the Node 24 test stream, t.diagnostic follows the corresponding result
+// and repeats the test declaration's location. Do not infer ownership from
+// completion time (concurrent tests), test names, or arbitrary console text.
+function observation(message){
+  const prefix='glassbox: ';
+  if(typeof message!=='string'||message.length>1800||!message.startsWith(prefix))return;
+  let raw;
+  try{raw=JSON.parse(message.slice(prefix.length))}
+  catch{return}
+  const {file,line,label}=raw||{};
+  if(typeof file!=='string'||!file||file.length>512||typeof label!=='string'||
+    !label.trim()||label.length>180||!Number.isSafeInteger(line)||line<1||
+    /[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069]/.test(file+label))return;
+  return {file,line,label:text(label.trim(),180)};
+}
+
 export default async function* reporter(source){
   const cases=[];
-  let count;
+  let count,owner,remaining=128;
   for await(const {type,data} of source){
     if(type==='test:summary')count=data.counts.tests;
+    if(type==='test:diagnostic'){
+      if(!owner||!remaining||data.file!==owner.file||data.line!==owner.line||
+        data.column!==owner.column||data.nesting!==owner.nesting)continue;
+      const entry=cases.at(-1);
+      if(entry.observations?.length>=12)continue;
+      const site=observation(data.message);
+      if(!site||entry.observations?.some(o=>o.file===site.file&&o.line===site.line&&o.label===site.label))continue;
+      (entry.observations??=[]).push(site);
+      remaining--;
+      continue;
+    }
+    owner=undefined;
     if(!['test:pass','test:fail'].includes(type)||data.details.type==='suite')continue;
     if(cases.length>=2000){truncated=true;continue}
     const status=data.skip||data.todo?'skip':type==='test:pass'?'pass':'fail';
@@ -51,6 +79,7 @@ export default async function* reporter(source){
         entry.line===1&&entry.file===entry.label.replaceAll('\\','/')?'初始化失败：'+message:message;
     }
     cases.push(entry);
+    if(entry.ok&&data.file&&data.line)owner=data;
   }
   process.off('worker',observe);
   hook.disable();

@@ -79,3 +79,59 @@ test('Large functions have a bounded walkthrough that includes the cursor',()=>{
   const long=read('int f(int x){ return '+'x + '.repeat(70)+'1; }');
   assert.ok(long.steps[0].detail.length<110&&long.steps[0].code.length<=145);
 });
+
+test('A bool return converts the literal, while unsigned conversions are not guessed',()=>{
+  const code='bool grade(int score){\n  if(score<0) return -1;\n  return 0;\n}';
+  const data=read(code,2);
+  assert.match(data.steps[0].example,/为 -1 会返回 true/);
+  assert.match(data.steps[1].detail,/-1.*true/);
+  assert.match(data.steps[2].detail,/0.*false/);
+  const unsigned=read(code.replace('bool','unsigned int'),2);
+  assert.equal(unsigned.steps[0].example,undefined);
+  assert.match(unsigned.steps[1].detail,/返回类型转换/);
+});
+
+test('The grade example distinguishes non-zero truth from the exit status',()=>{
+  const data=read('int main(){\n int pass = grade(-1);\n return pass ? 0 : 1;\n}',3);
+  assert.match(data.steps.find(s=>s.line===3).detail,/pass.*真.*0.*假.*1.*非零.*-1.*真.*退出状态/);
+});
+
+test('A nested return does not end main, even when the selection starts inside the lambda',()=>{
+  const code='int main(){\n  auto grade=[](int n) -> bool {\n    return n >= 60;\n  };\n  if (grade(59)) { return 0; }\n  return 1;\n}';
+  for(const selected of [undefined,{start:3,end:3}]){
+    const data=read(code,3,selected);
+    const inner=data.steps.find(s=>s.line===3);
+    assert.match(inner.detail,/嵌套/);
+    assert.doesNotMatch(inner.detail+data.quizzes[0].q.join(''),/退出状态|结束 main/);
+    if(!selected)assert.deepEqual(data.steps.filter(s=>s.detail.includes('退出状态')).map(s=>s.line),[5,6]);
+  }
+});
+
+test('Different tests on one line retain their positions across literals and comments',()=>{
+  const data=read('int grade(int n){\n puts("😀 if(false)"); if(n<0) return -1; /* if(0) */ if(n>=60) return 1;\n return 0;\n}',2);
+  const branches=data.steps.filter(s=>s.label==='检查条件');
+  assert.equal(branches.length,2);
+  assert.match(branches[0].detail,/n<0/);
+  assert.match(branches[1].detail,/n>=60/);
+});
+
+test('Cursor columns disambiguate two functions on one line and narrow the preview',()=>{
+  const code='int first(){ return 41; } int second(){ return first()+1; }';
+  const at=column=>lesson({'demo.cpp':code},'demo.cpp',1,null,'explain',undefined,column);
+  assert.match(at().outline,/多个函数/);
+  const b=at(code.indexOf('second'));
+  assert.equal(b.name,'second');
+  assert.doesNotMatch(b.snippet+JSON.stringify(b.steps),/41/);
+  const a=at(b.steps.find(s=>s.target).target.column);
+  assert.equal(a.name,'first');
+  assert.doesNotMatch(a.snippet+JSON.stringify(a.steps),/second/);
+  assert.equal(at(a.callers[0].column).name,'second');
+});
+
+test('A late conditional remains visible with its boundary and follow-up statements',()=>{
+  const rows=Array.from({length:48},(_,i)=>'  if (n == '+i+') return '+i+';');
+  const data=read(['int f(int n){',...rows,' return -1;','}'].join('\n'),26);
+  assert.match(data.steps.find(s=>s.line===26).example,/24 会返回 24/);
+  assert.ok(data.steps.some(s=>s.line===27&&s.example));
+  assert.equal(data.quizzes[0].line,26);
+});

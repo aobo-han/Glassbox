@@ -2,7 +2,7 @@ import {readWorkspace} from './workspace.mjs';
 import {resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {stripVTControlCharacters} from 'node:util';
-import {indexFeatures} from '../studio/features/indexer.js';
+import {localFeatures} from './explorer.mjs';
 import {digest} from '../studio/importer/project.js';
 import {readingSources} from './feature-tests.mjs';
 
@@ -42,7 +42,7 @@ function sourceBlocks(feature,sources){
 
 export function featureCommand(input=demo,query){
   const project=loadProject(input),{name,version}=project;
-  const features=indexFeatures(project);
+  const features=localFeatures(project);
   if(!features.length)throw Error('未发现可识别的功能或非空源码。');
   const lines=[name+' · '+version+' · 静态分析，未执行项目',''];
   if(query===undefined){

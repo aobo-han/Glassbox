@@ -3,7 +3,7 @@ import MagicString from 'magic-string';
 
 const callable=/^(?:ArrowFunctionExpression|FunctionExpression|FunctionDeclaration|ObjectMethod|ClassMethod)$/;
 const nameOf=n=>n?.name||n?.value;
-export function instrument(source,file,{offset=0,lang='',browserInterop=false}={}){
+export function instrument(source,file,{offset=0,lang='',browserInterop=false,observe=false}={}){
   const plugins=['decorators-legacy'];
   if(!/\.ts$/i.test(file)&&lang!=='ts')plugins.push('jsx');
   if(/\.tsx?$/i.test(file)||/^tsx?$/.test(lang))plugins.push('typescript');
@@ -31,6 +31,10 @@ export function instrument(source,file,{offset=0,lang='',browserInterop=false}={
   }
   function visit(n,p,g,fn=''){
     if(!n?.type)return;
+    if(observe&&n.type==='JSXAttribute'&&n.name.name==='onClick'&&/^[a-z]/.test(p.name.name)){
+      const {line,column}=n.loc.start;
+      out.appendLeft(n.start,'data-glassbox-site='+JSON.stringify(encodeURIComponent(file)+':'+line+':'+column)+' ');
+    }
     if(callable.test(n.type)&&n.body){
       let name=nameOf(n.id)||nameOf(n.key)||nameOf(p.id)||nameOf(p.key);
       if(!name&&p.type==='JSXExpressionContainer')name=nameOf(g?.name);
@@ -54,12 +58,19 @@ export function instrument(source,file,{offset=0,lang='',browserInterop=false}={
       if(!['ObjectPattern','ArrayPattern'].includes(target.type)){
         wrap(n,n.type==='UpdateExpression'&&!n.prefix?'result':'state',text(target)+(n.operator==='='?'':' '+n.operator));
       }
+    }else if(observe&&n.type==='LogicalExpression'&&n.operator==='&&'&&n.right.type==='JSXElement'){
+      wrap(n.left,'visible',text(n.left));
     }else if(['IfStatement','ConditionalExpression'].includes(n.type))wrap(n.test,'condition',text(n.test));
     else if(n.type==='ReturnStatement'&&n.argument&&!callable.test(n.argument.type))wrap(n.argument,'result',fn||'函数');
-    else if(n.type==='VariableDeclarator'&&fn&&n.init&&!callable.test(n.init.type)&&
+    // Compare values from renders, not setter calls. Preserve hook identity.
+    else if(observe&&n.type==='VariableDeclarator'&&n.id.type==='ArrayPattern'&&n.init?.type==='CallExpression'&&
+      ['useState','useReducer'].includes(n.init.callee.name||n.init.callee.property?.name)){
+      wrap(n.init,'hook',n.id.elements[0]?.name||'state');
+    }else if(n.type==='VariableDeclarator'&&fn&&n.init&&!callable.test(n.init.type)&&
       ['MemberExpression','BinaryExpression','LogicalExpression','UnaryExpression','CallExpression','AwaitExpression','ConditionalExpression'].includes(n.init.type)){
       wrap(n.init,'read',text(n.id));
-    }else if(n.type==='CallExpression'&&p.type==='ExpressionStatement'&&fn&&n.callee.type!=='Super'){
+    }else if(n.type==='CallExpression'&&(p.type==='ExpressionStatement'||
+      (observe&&p.type==='ArrowFunctionExpression'&&p.body===n&&n.callee.type==='MemberExpression'))&&fn&&n.callee.type!=='Super'){
       wrap(n,'invoke',text(n.callee));
     }
     if(n.type==='CallExpression' && (/^(?:(?:window\.)?fetch|axios|[\w$.]+\.(?:get|post|put|patch|delete|request))$/i.test(text(n.callee)))&&

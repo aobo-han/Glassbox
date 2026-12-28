@@ -6,122 +6,309 @@
 <style nonce="NONCE">
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-body{margin:0;padding:12px;line-height:1.55;color:var(--vscode-foreground);font:var(--vscode-font-size)/1.55 var(--vscode-font-family);overflow-wrap:anywhere}
-body{--line:var(--vscode-panel-border,#8885);--muted:var(--vscode-descriptionForeground);--link:var(--vscode-textLink-foreground);--hover:var(--vscode-list-hoverBackground);--green:#007456}
-.vscode-dark,.vscode-high-contrast{--green:#68dcb7}
-.bar,nav{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+body{
+  --bg:var(--vscode-sideBar-background,#181818);
+  --fg:var(--vscode-sideBar-foreground,var(--vscode-foreground,#ccc));
+  --line:var(--vscode-sideBarSectionHeader-border,var(--vscode-panel-border,#80808045));
+  --muted:var(--vscode-descriptionForeground,#aaa);
+  --link:var(--vscode-textLink-foreground,#4daafc);
+  --active:var(--vscode-focusBorder,#0078d4);
+  --hover:var(--vscode-list-hoverBackground,#80808021);
+  --field:var(--vscode-input-background,#313131);
+  --field-border:var(--vscode-contrastBorder,var(--vscode-input-border,#80808060));
+  --mono:var(--vscode-editor-font-family,Consolas,monospace);
+  color-scheme:dark;
+  background:var(--bg);color:var(--fg);margin:0;
+  font:var(--vscode-font-size,13px)/1.5 var(--vscode-font-family,"Segoe UI",sans-serif);
+  overflow-wrap:anywhere;display:flex;flex-direction:column;height:100dvh;
+}
+.vscode-light,.vscode-high-contrast-light{color-scheme:light}
+#content{flex:1;min-height:0;overflow-y:auto;scrollbar-width:thin;padding:0 12px 12px}
+.bar,nav,.actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
 .bar{justify-content:space-between}
-#back{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header{padding:4px 12px;border-bottom:1px solid var(--line)}
 #tracking{display:flex;align-items:center;gap:4px;cursor:pointer}
-#track{margin:0;accent-color:var(--green)}
-#range{font-size:.92em}
-h2,h3,p{margin:0 0 9px}
-h2{font-size:1.25em;font-weight:600}
+input[type=checkbox]{margin:0;accent-color:var(--active)}
+h2,h3,p{margin:0 0 8px}
+h2{font-size:1.15em;font-weight:600}
 h3{font-size:1em;font-weight:600}
-small,.muted{font-size:.93em;color:var(--muted)}
-code,pre,h2{font-family:var(--vscode-editor-font-family,monospace)}
-button,select,textarea{font:inherit;border:1px solid transparent;border-radius:4px;color:inherit;background:none;max-width:100%;padding:5px 7px;overflow-wrap:anywhere}
-button,select,summary{cursor:pointer}
-button:hover{background:var(--hover)}
-button:disabled{cursor:default;opacity:.55}
-button:focus-visible,textarea:focus-visible,select:focus-visible,summary:focus-visible{outline:1px solid var(--vscode-focusBorder);outline-offset:1px}
-.link{color:var(--link);text-align:left;padding:3px 0}
+small,.muted,#range,#progress,#notice{font-size:.93em;color:var(--muted)}
+code,pre,#title,#file{font-family:var(--mono)}
+button,input,textarea{font:inherit;border:1px solid transparent;border-radius:3px;color:inherit;background:none;max-width:100%;padding:3px 7px;overflow-wrap:anywhere}
+button,summary{cursor:pointer}
+button:hover,summary:hover{background:var(--hover)}
+button:disabled{opacity:.55;cursor:default}
+:focus-visible,textarea:focus,input:focus{outline:1px solid var(--active);outline-offset:-1px}
+.link{color:var(--link);text-align:left;padding:2px 0}
 .link:hover{text-decoration:underline;background:none}
-.primary{background:var(--vscode-button-background);color:var(--vscode-button-foreground);padding:6px 12px}
-.primary:hover{background:var(--vscode-button-hoverBackground)}
-.secondary{border-color:var(--line)}
-select,textarea{width:100%;background:var(--vscode-input-background);color:var(--vscode-input-foreground);border-color:var(--vscode-input-border,var(--line))}
-select{margin:6px 0 10px}
-textarea{resize:vertical;min-height:62px;margin:7px 0}
-textarea::placeholder{color:var(--vscode-input-placeholderForeground)}
-nav{border-bottom:1px solid var(--line);margin:3px 0 14px;gap:1px}
-nav button{padding:7px 4px;flex:auto;border-radius:0;color:var(--muted);border-bottom:2px solid transparent}
-nav button[aria-pressed=true]{color:var(--vscode-foreground);border-bottom-color:var(--green);font-weight:600}
-#notice{color:var(--muted)}
-#title{color:var(--green);margin:8px 0 0}
-#file{font-family:var(--vscode-editor-font-family,monospace)}
-.steps{list-style:none;margin:10px 0 14px;padding:0}
-.steps li{position:relative;padding:0 0 9px 16px}
-.steps li:before{position:absolute;content:'';top:12px;bottom:-12px;width:1px;background:var(--line);left:4px}
+.primary{background:var(--vscode-button-background,#0078d4);color:var(--vscode-button-foreground,#f5f5f5);border-color:var(--vscode-button-border,transparent)}
+.primary:hover{background:var(--vscode-button-hoverBackground,#026ec1)}
+.secondary{border-color:var(--vscode-contrastBorder,var(--line))}
+input[type=search],textarea{width:100%;background:var(--field);color:var(--vscode-input-foreground,var(--fg));border-color:var(--field-border);padding:5px 7px}
+textarea{display:block;resize:vertical;min-height:42px;max-height:22vh}
+::placeholder{color:var(--vscode-input-placeholderForeground,var(--muted));opacity:1}
+#notice:empty,#progress:empty,#asked:empty,#answer:empty{display:none}
+#notice,#paused,#progress{margin:5px 0}
+#notice{margin-inline:12px;max-height:15vh;overflow:auto;white-space:pre-wrap}
+#paused{display:block}
+#back,#refresh{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#empty{padding-top:14px}
+#title{margin:10px 0 0}
+#file{padding:0}
+#outline{margin-top:10px}
+.steps{list-style:none;margin:10px 0 4px;padding:0}
+.steps li{position:relative;padding:0 0 6px 14px}
+.steps li:before{position:absolute;content:'';top:13px;bottom:-13px;width:1px;background:var(--line);left:3px}
 .steps li:last-child:before{display:none}
-.steps li:after{position:absolute;content:'';top:11px;left:1px;width:5px;height:5px;border-radius:50%;background:var(--vscode-sideBar-background);border:1px solid var(--green)}
-.steps li.current:after{background:var(--green);width:7px;height:7px;left:0}
-.steps li.current>button:first-child{background:var(--vscode-list-inactiveSelectionBackground,var(--hover));color:var(--vscode-list-inactiveSelectionForeground,inherit)}
-.steps li.current>button:first-child:hover{background:var(--hover)}
+.steps li:after{position:absolute;content:'';top:11px;left:0;width:5px;height:5px;border-radius:50%;background:var(--bg);border:1px solid var(--muted)}
+.steps li.current:after{background:var(--link);border-color:var(--link)}
+.steps li.current>button:first-child{background:var(--vscode-list-inactiveSelectionBackground,var(--hover));color:var(--vscode-list-inactiveSelectionForeground,inherit);border-color:var(--vscode-contrastActiveBorder,transparent)}
 .steps button{width:100%;display:block;text-align:left}
 .steps .link{width:auto;margin-left:8px}
 .steps span{float:right;color:var(--link);margin-left:6px}
-.steps code,.steps small{display:block;margin-top:4px;white-space:pre-wrap}
-.steps code{color:var(--green);font-size:1em}
-.steps li[hidden]{display:none}
-#include{margin:0 4px 0 0;vertical-align:middle}
-#earlier p,#asked{white-space:pre-wrap}
-#tutor{margin-top:14px;padding-top:8px;border-top:1px solid var(--line)}
-#tutor>summary{color:inherit;font-weight:600}
-pre{max-height:210px;overflow:auto;background:var(--vscode-textCodeBlock-background);padding:8px;white-space:pre-wrap;font-size:.95em}
-summary{color:var(--link);padding:5px 0}
-#question{font-size:1.08em}
-#hint{border-left:2px solid var(--green);margin:8px 0;padding:2px 0 2px 10px}
-#answer{white-space:pre-wrap;margin:8px 0}
-#progress{font-size:.92em;color:var(--muted)}
+.steps code,.steps small{display:block;margin-top:3px;white-space:pre-wrap}
+.steps code{color:var(--vscode-textPreformat-foreground,var(--fg));font-size:1em}
+summary{padding:4px 0}
 ol{padding-left:20px}li{padding-bottom:6px}
+#study{margin-top:10px;border-top:1px solid var(--line)}
+#study>summary{font-weight:600}
+#study nav{gap:0;margin:4px 0 10px;border-bottom:1px solid var(--line)}
+#study nav button{padding:4px;flex:auto;border-radius:0;color:var(--muted)}
+#study nav button[aria-pressed=true]{color:var(--fg);border-bottom-color:var(--active)}
+#draft{margin:7px 0}
+#include{margin-right:4px;vertical-align:middle}
+#hint{border-left:2px solid var(--active);margin:8px 0;padding:2px 0 2px 10px}
+#thread{border-top:1px solid var(--line);margin-top:12px;padding-top:8px}
+#earlier p,#asked,#answer{white-space:pre-wrap}
+#answer{margin-top:6px}
+footer{padding:7px 12px 9px;border-top:1px solid var(--line);max-height:55vh;display:flex;flex-direction:column;overflow-y:auto;scrollbar-width:thin}
+#composer{border:1px solid var(--field-border);background:var(--field);border-radius:5px;padding:2px;flex:none}
+#composer:focus-within{border-color:var(--active)}
+#follow{border:none;outline:none;resize:none;background:transparent;min-height:2em}
+#composer .actions{justify-content:flex-end;padding:2px 3px 3px}
+#preview,#progress{overflow:auto;scrollbar-width:thin}
+#preview>summary{font-size:.93em;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#source{background:var(--vscode-textCodeBlock-background,var(--field));white-space:pre-wrap;margin:0 0 6px;padding:7px}
+#ask{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+header nav{gap:12px}
+header nav button{padding:4px 0;border-radius:0;color:var(--muted)}
+header nav button[aria-pressed=true]{border-bottom-color:var(--active);color:var(--fg)}
+#project{margin:9px 0}
+#project h2{font-size:1em;margin:0}
+#saved{margin:6px 0;border-left:2px solid var(--active);padding-left:8px}
+#flowPanel{margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid var(--line)}
+#flowPanel h3{margin:0}
+#flowStart{width:100%;margin-bottom:4px}
+#flowPage{margin:4px 0 8px;white-space:pre-wrap}
+#flowSearch{margin-bottom:6px}
+#flowActions{display:flex;flex-wrap:wrap;gap:5px;max-height:34vh;overflow:auto;scrollbar-width:thin}
+#flowActions button{text-align:left;border-color:var(--field-border)}
+#flowStatus{display:block;margin-top:5px}
+#find{display:flex;gap:4px;margin:6px 0 8px}
+#find input{flex:1}
+#find button{flex-shrink:0}
+#features{list-style:none;margin:0;padding:0}
+#features li{padding:0}
+.entry{display:block;width:100%;text-align:left;padding:4px 6px;border-radius:0}
+.entry small,.entry code{display:block}
+.entry small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.entry code{white-space:pre-wrap;color:var(--vscode-textPreformat-foreground,var(--fg))}
+.entry:focus-visible,.entry:hover{background:var(--hover)}
+.entry .kind{float:right;margin-left:6px;color:var(--muted)}
+#features .entry{border-left:2px solid transparent}
+#features .entry:hover{border-left-color:var(--active)}
+#feature h3{margin:12px 0 0;font-size:1.1em}
+#groups{margin:8px 0}
+#groups summary,#functions summary{font-weight:600}
+#groups .entry{padding-left:14px}
+#projectTools{margin:10px 0}
+#relations,#check{border-top:1px solid var(--line)}
+#relations>summary,#check>summary{font-weight:600;padding:5px 0}
+#feature>#check{margin-top:8px}
+#feature>#check>summary{color:var(--link)}
+#check label{display:block;margin-bottom:5px}
+#check textarea{margin:4px 0}
+#check fieldset{border:none;padding:0;margin:0 0 8px}
+#check legend{padding:0;margin:0 0 6px}
+#check input{accent-color:var(--active);vertical-align:middle;margin:0 4px 0 0}
+#verify{width:100%;margin:4px 0}
+#result,#localAnswer,#structure{padding-top:8px}
+.report{white-space:pre-wrap;margin:4px 0}
+#localAnswer{border-top:1px solid var(--line);margin-top:10px}
+#localAnswer h3{margin-bottom:4px}
+#scopeBar{flex-wrap:nowrap}
+#scopeBar #position{flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#scopeBar #clearPosition{flex:none}
+.entry[aria-current=location]{background:var(--vscode-list-inactiveSelectionBackground,var(--hover));border-left:2px solid var(--active)}
+#pager{padding:8px 0}
+#functions{margin-top:4px}
+#fnSearch{margin:3px 0}
+#fnList{max-height:32vh;overflow:auto}
+@media(max-height:420px){
+  footer{padding-block:4px}
+  #follow{height:30px}
+}
 </style>
 </head><body>
-<div class="bar">
-  <label id="tracking"><input id="track" type="checkbox">跟随光标</label>
-  <button id="refresh" class="link">读取光标位置</button>
-</div>
-<small id="paused" hidden>跟随已暂停，保留当前练习和问答。</small>
-<button id="back" class="link" hidden></button>
+<header>
+  <div class="bar">
+    <nav aria-label="探索方式">
+      <button id="home" hidden>功能目录</button>
+      <button id="refresh" title="读取当前 C/C++ 光标或选区">读取光标位置</button>
+    </nav>
+    <label id="tracking"><input id="track" type="checkbox">跟随光标</label>
+  </div>
+  <small id="paused" hidden>跟随已暂停，保留当前练习和问答。</small>
+  <button id="back" class="link" hidden></button>
+</header>
 <p id="notice" role="status"></p>
-<section id="empty" hidden>
-  <h3>从一个函数开始</h3>
-  <p>打开 C 或 C++ 文件，把光标放进函数，点「读取光标位置」。也可以选中几行，右键选择「用 Glassbox 讲解」。</p>
-  <button class="primary" id="open">打开源码文件</button>
-</section>
-<main hidden id="lesson">
-  <h2 id="title"></h2>
-  <div class="bar"><button class="link" id="file" title="在编辑器中定位"></button><span id="range" class="muted"></span></div>
-  <select id="functions" aria-label="跳到其他函数"></select>
-  <nav aria-label="练习方式">
-    <button data-mode="explain">读代码</button>
-    <button data-mode="practice">模拟答辩</button>
-    <button data-mode="recap">一分钟复习</button>
-  </nav>
-  <section id="explain">
-    <p id="outline"></p>
-    <ol id="steps" class="steps"></ol>
-    <button class="link" id="more" hidden></button>
-    <details id="callers"><summary></summary></details>
+<main id="content">
+  <section id="empty" hidden>
+    <h3>从一个项目开始</h3>
+    <p>打开本地项目文件夹，按功能查找源码。也可以把光标放进 C 或 C++ 函数，点「读取光标位置」。</p>
+    <button class="primary" id="open">打开源码文件</button>
   </section>
-  <section id="practice" hidden>
-    <p id="counter" class="muted"></p>
-    <h3 id="question"></h3>
-    <div class="bar"><button id="locate" class="link"></button><button class="link" id="reveal">看提示</button></div>
-    <p id="hint" hidden></p>
-    <textarea id="draft" maxlength="600" placeholder="先用自己的话讲一次…" aria-label="我的回答"></textarea>
-    <div class="bar"><label class="muted"><input type="checkbox" id="include">附上回答请助手点评</label><button id="next" class="secondary">下一题</button></div>
-  </section>
-  <section id="recap" hidden>
-    <h3>试着脱稿讲一分钟</h3>
-    <ol id="minute"></ol>
-  </section>
-  <details id="tutor">
-    <summary>问助手或复制代码材料</summary>
-    <details id="preview"><summary>查看将分享的代码</summary><pre id="source"></pre></details>
-    <p class="muted" id="scope"></p>
-    <textarea id="follow" aria-label="给助手的问题" maxlength="600" placeholder="想问什么？可直接发送或复制到其他助手"></textarea>
-    <div class="bar">
-      <button class="primary" id="ask">选模型讲解</button>
-      <button class="secondary" id="copy">复制材料</button>
-      <button class="secondary" id="stop" hidden>停止</button>
+  <section id="catalog" hidden>
+    <div class="bar" id="project">
+      <h2 id="projectName"></h2>
+      <button id="reload" class="link">刷新目录</button>
     </div>
-    <div id="progress" role="status"></div>
-    <details id="earlier" hidden><summary>之前的问答</summary></details>
-    <p id="asked" class="muted"></p>
-    <div id="answer" aria-live="polite"></div>
-  </details>
+    <div id="saved" hidden>
+      <small id="savedWhen"></small>
+      <div class="bar">
+        <button class="link" id="resume">继续上次探索</button>
+        <button class="link" id="forget">清除记录</button>
+      </div>
+    </div>
+    <section id="flowPanel" hidden>
+      <div id="flowOpen">
+        <button id="flowStart" class="primary">连续观察…</button>
+        <small>逐步操作页面，跟踪请求、后端处理和数据库读写。</small>
+      </div>
+      <div id="flowLive" hidden>
+        <div class="bar">
+          <h3>连续观察</h3>
+          <button id="flowStop" class="link">结束观察</button>
+        </div>
+        <p id="flowPage" role="status"></p>
+        <input id="flowSearch" hidden type="search" placeholder="筛选页面操作" aria-label="筛选页面操作">
+        <div id="flowActions" role="group" aria-label="当前页面可操作的项目"></div>
+        <small id="flowEmpty" role="status" hidden>没有匹配的操作，清空筛选可查看全部。</small>
+        <small id="flowStatus" role="status"></small>
+      </div>
+      <div id="flowReport"></div>
+    </section>
+    <section id="directory">
+      <form id="find" role="search">
+        <input id="search" type="search" maxlength="200" placeholder="搜索功能、函数或文件" aria-label="搜索功能、函数或文件">
+        <button class="secondary">查找</button>
+      </form>
+      <small id="count" role="status"></small>
+      <ul id="features"></ul>
+      <div class="bar" id="pager">
+        <button id="prev" class="link">上一页</button>
+        <small id="page"></small>
+        <button id="nextPage" class="link">下一页</button>
+      </div>
+    </section>
+    <section id="feature" hidden>
+      <h3 id="featureName"></h3>
+      <small id="entry"></small>
+      <div id="groups"></div>
+    </section>
+    <section id="localAnswer" hidden aria-live="polite"></section>
+    <div id="projectTools">
+      <details id="relations">
+        <summary>查看结构</summary>
+        <div id="structure"></div>
+      </details>
+      <details id="check">
+        <summary id="checkTitle">验证预测</summary>
+        <p class="muted" id="plan"></p>
+        <form id="experiment">
+          <fieldset id="compare">
+            <legend>两次输入的结果会一样吗？</legend>
+            <div class="actions">
+              <label><input type="radio" name="prediction" value="same">一样</label>
+              <label><input type="radio" name="prediction" value="change">不同</label>
+            </div>
+            <label>输入 A<textarea id="first" rows="2" maxlength="2000" spellcheck="false"></textarea></label>
+            <label>输入 B<textarea id="second" rows="2" maxlength="2000" spellcheck="false"></textarea></label>
+          </fieldset>
+          <label id="predictionLabel"><span id="predictionTitle">你的预测</span><textarea id="prediction" rows="2" maxlength="600" placeholder="例如：负数会触发错误分支"></textarea></label>
+          <button id="verify" class="primary">检查并确认运行…</button>
+          <button id="stopObservation" type="button" class="link" hidden>停止观察</button>
+        </form>
+        <div id="result" role="status"></div>
+      </details>
+    </div>
+  </section>
+  <section hidden id="lesson">
+    <h2 id="title"></h2>
+    <div class="bar"><button class="link" id="file" title="在编辑器中定位"></button><span id="range" class="muted"></span></div>
+    <details id="functions">
+      <summary>跳到其他函数</summary>
+      <input id="fnSearch" type="search" placeholder="按名称或文件筛选" aria-label="筛选函数">
+      <div id="fnList"></div>
+    </details>
+    <section id="explain">
+      <p id="outline"></p>
+      <ol id="steps" class="steps"></ol>
+      <button class="link" id="more" hidden></button>
+      <details id="callers"><summary></summary></details>
+    </section>
+    <details id="study">
+      <summary>检查我的理解</summary>
+      <nav aria-label="检查方式">
+        <button data-mode="practice">自己试答</button>
+        <button data-mode="recap">一分钟复述</button>
+      </nav>
+      <section id="practice" hidden>
+        <p id="counter" class="muted"></p>
+        <h3 id="question"></h3>
+        <div class="bar"><button id="locate" class="link"></button><button class="link" id="reveal">看提示</button></div>
+        <p id="hint" hidden></p>
+        <textarea id="draft" maxlength="600" rows="3" placeholder="先用自己的话讲一次…" aria-label="我的回答"></textarea>
+        <div class="bar"><label class="muted"><input type="checkbox" id="include">附上回答请助手点评</label><button id="next" class="secondary">下一题</button></div>
+      </section>
+      <section id="recap" hidden>
+        <h3>用一分钟说明这段代码</h3>
+        <ol id="minute"></ol>
+      </section>
+    </details>
+    <section id="thread" hidden>
+      <details id="earlier" hidden><summary>之前的问答</summary></details>
+      <p id="asked" class="muted"></p>
+      <div id="answer" aria-live="polite"></div>
+    </section>
+  </section>
 </main>
+<footer id="tutor" hidden>
+  <div id="scopeBar" class="bar" hidden>
+    <button id="position" class="link"></button>
+    <button id="clearPosition" title="清除定位，回到整个功能或目录" aria-label="清除源码定位">×</button>
+  </div>
+  <div class="bar" id="localTools">
+    <small>仅在本机查找</small>
+    <button id="save" class="link">保存进度</button>
+  </div>
+  <details id="preview">
+    <summary id="previewTitle">查看将分享的代码</summary>
+    <p class="muted" id="scope"></p>
+    <pre id="source"></pre>
+  </details>
+  <div id="progress" role="status"></div>
+  <div id="composer">
+    <textarea id="follow" rows="2" maxlength="600" placeholder="这段代码如何决定结果？" aria-label="输入问题"></textarea>
+    <div class="actions">
+      <button class="secondary" id="copy">复制材料</button>
+      <button class="primary" id="ask">选择模型…</button>
+      <button class="secondary" id="stop" hidden>停止</button>
+      <button class="primary" id="askLocal">查找依据</button>
+    </div>
+  </div>
+</footer>
 <script nonce="NONCE">
 // PANEL_SCRIPT
 </script></body></html>

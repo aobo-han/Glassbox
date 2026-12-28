@@ -1,15 +1,29 @@
 {
   "name": "glassbox-research",
   "description": "从一次操作或一组输入出发，理解自己和团队的代码怎样实现一个功能。",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "type": "module",
   "private": true,
-  "bin": {"glassbox":"cli.mjs"},
-  "files": ["cli.mjs","core","studio","glassbox","server","web","main.js","index.html"],
+  "bin": {
+    "glassbox": "cli.mjs"
+  },
+  "files": [
+    "cli.mjs",
+    "core",
+    "integrations/instrument.mjs",
+    "integrations/jsx-actions.mjs",
+    "studio",
+    "glassbox",
+    "server",
+    "web",
+    "main.js",
+    "index.html"
+  ],
   "license": "MIT",
   "repository": "github:aobo-han/Glassbox",
-  "devDependencies": {"playwright-core": "1.58.2"},
-  "engines": {"node": ">=24"},
+  "engines": {
+    "node": ">=24"
+  },
   "scripts": {
     "start": "node server.mjs",
     "self": "node cli.mjs self",
@@ -18,9 +32,10 @@
     "build:defense": "node integrations/defense/build.mjs",
     "build:vscode": "node integrations/defense/build-vscode.mjs",
     "build:cli": "node integrations/defense/build-cli.mjs",
+    "build:preview": "node integrations/defense/build-preview.mjs",
     "verify:cli": "node checks/plugins/cli.mjs",
     "build:plugins": "node integrations/defense/build-plugins.mjs",
-    "test:plugins": "node --test checks/plugins/*.test.mjs && node checks/plugins/panel.mjs",
+    "test:plugins": "node --test checks/plugins/*.test.mjs && node checks/plugins/panel.mjs && node checks/plugins/exploration.mjs",
     "verify:defense": "node checks/features/portable.mjs",
     "test:features": "node --test checks/features/*.test.mjs",
     "verify:features": "node checks/features/browser.mjs",
@@ -40,5 +55,11 @@
     "test:async": "node --test checks/async/decision.test.mjs checks/async/atomic.test.mjs checks/cycles/decision.test.mjs checks/cycles/sql.test.mjs checks/causes/causality.test.mjs checks/rules/inference.test.mjs integrations/sql/metadata.test.mjs",
     "verify:async": "node checks/async/acceptance.mjs",
     "postverify:async": "node checks/async/summary.mjs"
+  },
+  "bundleDependencies": ["@babel/parser", "magic-string", "playwright-core"],
+  "dependencies": {
+    "@babel/parser": "7.28.5",
+    "magic-string": "0.30.21",
+    "playwright-core": "1.58.2"
   }
 }

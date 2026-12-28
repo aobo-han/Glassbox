@@ -25,7 +25,7 @@ try{
     '  return passed(59);',
     '}'
   ].join('\n');
-  const document={uri:{scheme:'file'},languageId:'cpp',fileName:'成绩.cpp',version:1,getText:()=>code};
+  const document={uri:{scheme:'file',fsPath:'成绩.cpp'},languageId:'cpp',fileName:'成绩.cpp',version:1,getText:()=>code};
   const editor={document,selection:{isEmpty:true,start:{line:2,character:2},end:{line:2,character:2}}};
   let onChange,provider,receive,copied,choose=false,move;
   const buttons=new Map();
@@ -68,18 +68,45 @@ try{
   module.exports.activate({subscriptions:[]});
   const webview={onDidReceiveMessage:fn=>{receive=fn},postMessage:msg=>page.evaluate(m=>postMessage(m,'*'),msg)};
   provider.resolveWebviewView({webview,visible:true,onDidChangeVisibility(){},onDidDispose(){}});
-  await page.exposeFunction('sendToHost',msg=>receive(msg));
+  // Real host bridge for editor actions. The project view gets deterministic
+  // packets below so this offline check never runs a project or a test runner.
+  let catalogMessages;
+  await page.exposeFunction('sendToHost',msg=>catalogMessages?catalogMessages.push(msg):receive(msg));
   await page.evaluate(()=>{window.acquireVsCodeApi=()=>({postMessage:window.sendToHost})});
-  const theme=':root{--vscode-font-size:13px;--vscode-font-family:Segoe UI,sans-serif;--vscode-foreground:#282f30;--vscode-panel-border:#ddd;--vscode-descriptionForeground:#586169;--vscode-textLink-foreground:#005da9;--vscode-button-background:#0065ad;--vscode-button-foreground:#fff;--vscode-sideBar-background:white}';
-  await page.setContent(webview.html.replace('</style>',theme+'</style>'));
+  const theme=`
+    :root{--vscode-font-size:13px;--vscode-font-family:Segoe UI,sans-serif}
+    .vscode-dark{--vscode-sideBar-background:#181818;--vscode-list-inactiveSelectionBackground:#37373d;--vscode-foreground:#ccc;--vscode-panel-border:#2b2b2b;--vscode-descriptionForeground:#9d9d9d;--vscode-textLink-foreground:#4daafc;--vscode-button-background:#0078d4;--vscode-button-foreground:#fff;--vscode-input-background:#313131}
+    .vscode-light{--vscode-sideBar-background:#f3f3f3;--vscode-list-inactiveSelectionBackground:#e4e6f1;--vscode-foreground:#282f30;--vscode-panel-border:#ddd;--vscode-descriptionForeground:#586169;--vscode-textLink-foreground:#005da9;--vscode-button-background:#0065ad;--vscode-button-foreground:#fff;--vscode-input-background:#fafafa}
+    .vscode-high-contrast{--vscode-sideBar-background:#000;--vscode-input-background:#000;--vscode-foreground:#fff;--vscode-contrastBorder:#6fc3df;--vscode-contrastActiveBorder:#f38518}
+  `;
+  await page.setContent(webview.html.replace('</style>',theme+'</style>').replace('<body>','<body class="vscode-dark">'));
   const get=id=>page.locator('#'+id);
   const snap=async name=>{
-    assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    const layout=await page.evaluate(()=>{
+      const composer=document.querySelector('#follow').getBoundingClientRect();
+      return ['body','#content','#tutor'].every(s=>{
+        const el=document.querySelector(s);
+        return el.scrollWidth<=el.clientWidth;
+      })&&composer.height>0&&composer.top>0&&composer.bottom<=innerHeight;
+    });
+    assert.ok(layout,'Narrow view clipped the composer or overflowed: '+name);
     if(process.env.GLASSBOX_SHOTS)await page.screenshot({path:join(process.env.GLASSBOX_SHOTS,'panel-'+name+'.png'),fullPage:true});
+  };
+  const themes=async name=>{
+    for(const [kind,bg] of [['dark','rgb(24, 24, 24)'],['light','rgb(243, 243, 243)'],['high-contrast','rgb(0, 0, 0)']]){
+      await page.evaluate(kind=>{document.body.className='vscode-'+kind},kind);
+      assert.equal(await page.evaluate(()=>getComputedStyle(document.body).backgroundColor),bg);
+      await snap(kind==='dark'?name:name+'-'+kind);
+    }
+    await page.evaluate(()=>{document.body.className='vscode-dark'});
   };
   await get('steps').locator('button').first().waitFor();
   assert.equal(await get('title').textContent(),'passed');
-  await snap('explain');
+  await themes('explain');
+  await get('functions').locator('summary').click();
+  await get('fnSearch').fill('main');
+  await get('fnList').locator('button').filter({hasText:'main'}).waitFor();
+  await get('functions').locator('summary').click();
   const cursor=line=>{
     editor.selection={isEmpty:true,start:{line:line-1,character:2},end:{line:line-1,character:2}};
     move({textEditor:editor});
@@ -102,7 +129,7 @@ try{
   assert.equal(editor.selection.start.line,7,'Return goes to the call, not just the function header');
   await get('back').click();
   await get('title').filter({hasText:'passed'}).waitFor();
-  await page.locator('[data-mode=practice]').click();
+  await get('study').locator('summary').click();
   await get('reveal').click();
   assert.ok(await get('hint').isVisible());
   await get('draft').fill('负数提前退出。');
@@ -118,7 +145,12 @@ try{
   assert.ok(await get('hint').isVisible());
   await get('track').uncheck();
   await snap('practice');
-  await get('tutor').locator(':scope > summary').click();
+  await get('previewTitle').click();
+  assert.ok(await get('source').isVisible());
+  await page.setViewportSize({width:224,height:380});
+  await snap('preview-narrow');
+  await page.setViewportSize({width:286,height:740});
+  await get('previewTitle').click();
   await get('copy').click();
   await get('progress').filter({hasText:'已复制'}).waitFor();
   assert.doesNotMatch(copied,/负数提前退出/);
@@ -138,15 +170,212 @@ try{
   assert.match(requests[1][1],/负数提前退出/);
   await page.locator('[data-mode=recap]').click();
   assert.ok(await get('minute').isVisible());
+  await page.locator('[data-mode=practice]').click();
+  await get('follow').fill('这个判断会改变什么？');
+  await get('include').check();
   onChange({document,contentChanges:[{}]});
   await get('notice').filter({hasText:'源码已更新'}).waitFor();
+  await buttons.get('glassbox.refresh')();
+  await get('draft').waitFor();
+  assert.equal(await get('draft').inputValue(),'负数提前退出。');
+  assert.equal(await get('follow').inputValue(),'这个判断会改变什么？');
+  assert.ok(!await get('include').isChecked());
+  assert.ok(await get('answer').isHidden());
   vscode.workspace.isTrusted=false;
   editor.selection={isEmpty:false,start:{line:3,character:2},end:{line:4,character:0}};
   await buttons.get('glassbox.explain')();
   await get('range').filter({hasText:'所选行'}).waitFor();
+  assert.equal(await get('follow').inputValue(),'');
   assert.ok(await get('ask').isHidden());
   assert.match(await get('source').textContent(),/score >= 60/);
   assert.doesNotMatch(await get('source').textContent(),/score < 0|alert|return 0/);
+
+  catalogMessages=[];
+  const plan={kind:'native',file:'main.cpp',description:'在临时副本中编译 main.cpp，比较两次的标准输出、错误输出和退出码。'};
+  const site={file:'grade.hpp',focus:3,column:4,label:'及格条件',code:'if (score >= 60) return 1;'};
+  const feature={name:'grade',id:'native:grade',entry:'grade.hpp:1',groups:[
+    {name:'函数定义',items:[{...site,focus:1,label:'grade()',code:'int grade(int score) {'}]},
+    {name:'分支与循环',items:[site]}
+  ]};
+  const base={name:'成绩查询',version:'v1',total:3,query:'',offset:0,plan,entries:[
+    {name:'main',id:'native:main',entry:'main.cpp:1'},feature,{name:'printResult',id:'native:print',entry:'result.cpp:12'}
+  ]};
+  let serial=300;
+  const show=async params=>{
+    await page.evaluate(m=>window.dispatchEvent(new MessageEvent('message',{data:m})),{
+      type:'show',projectKey:'成绩查询',canBrowse:true,trusted:true,trail:[],serial:++serial,
+      back:params.feature?'功能目录':undefined,catalog:{...base,...params}});
+    await get('catalog').waitFor();
+  };
+  const expectMessage=async (type,extra={})=>{
+    // Webview messages cross the browser process boundary asynchronously.
+    for(let i=0;!catalogMessages.length&&i<20;i++)await page.waitForTimeout(10);
+    const message=catalogMessages.shift();
+    assert.equal(message?.type,type);
+    assert.equal(message.serial,serial);
+    for(const [key,value] of Object.entries(extra))assert.deepEqual(message[key],value);
+  };
+  await show({});
+  await themes('catalog');
+  await show({total:15});
+  await get('nextPage').click();
+  await expectMessage('catalog',{offset:12});
+  await show({total:15,offset:12});
+  await get('prev').click();
+  await expectMessage('catalog',{offset:0});
+  await get('search').fill('grade');
+  await get('search').press('Enter');
+  await expectMessage('catalog',{query:'grade'});
+  await show({query:'grade',total:1,entries:[feature]});
+  await get('features').locator('button').click();
+  await expectMessage('catalog',{id:feature.id});
+  await show({feature});
+  await get('groups').locator('summary').last().click();
+  await get('groups').locator('button').filter({hasText:'及格条件'}).click();
+  await expectMessage('locate',{file:'grade.hpp',line:3,column:4});
+  await get('relations').locator('summary').click();
+  await page.waitForFunction(()=>document.querySelector('#structure').textContent.includes('正在查找'));
+  await expectMessage('structure');
+  const structure=[{from:'main',to:'grade',kind:'候选调用',file:'main.cpp',line:5,
+    target:{file:'grade.hpp',line:1,column:2}}];
+  await show({feature,structure});
+  await get('structure').getByText('main → grade',{exact:false}).waitFor();
+  await get('structure').locator('button').filter({hasText:'grade 的定义'}).click();
+  await expectMessage('locate',{file:'grade.hpp',line:1,column:2});
+  await show({feature,structure,position:{file:'grade.hpp',line:3}});
+  assert.match(await get('groups').locator('[aria-current=location]').textContent(),/及格条件/);
+  await get('follow').fill('谁用到了它？');
+  await get('askLocal').click();
+  await expectMessage('question',{question:'谁用到了它？'});
+  const answer={text:'以下入口可能调用它。',sites:[{label:'main → grade',file:'main.cpp',line:5}]};
+  await show({feature,structure,answer});
+  await get('localAnswer').locator('button').waitFor();
+  await snap('feature');
+  await get('check').locator('summary').click();
+  await get('first').fill('59');
+  await get('second').fill('60');
+  await page.locator('input[value=change]').check();
+  await get('verify').click();
+  await expectMessage('verify',{prediction:'change',inputs:['59','60']});
+  await show({feature,busy:true});
+  assert.ok(await get('verify').isDisabled());
+  assert.ok(await get('first').isDisabled());
+  const result={text:'两次输出不同，符合预测。',sites:[],threads:['进程 1 · 主线程','进程 2 · 主线程']};
+  await show({feature,result});
+  await get('result').locator('summary').click();
+  await get('result').getByText('进程 1 · 主线程').waitFor();
+  await get('result').locator('li').last().scrollIntoViewIfNeeded();
+  await snap('verify');
+  await get('save').click();
+  await expectMessage('save',{question:'谁用到了它？'});
+  await show({saved:{stale:false,savedAt:'2026-01-01T06:08:00Z'}});
+  await get('resume').click();
+  await expectMessage('resume');
+  await show({feature,question:'上次的问题',answer,position:{file:'main.cpp',line:5}});
+  await get('localAnswer').locator('button').waitFor();
+  assert.equal(await get('follow').inputValue(),'上次的问题');
+  await get('position').click();
+  await expectMessage('locate',{file:'main.cpp',line:5});
+  await get('clearPosition').click();
+  await expectMessage('clearPosition');
+  const write={label:'记录读写',file:'lib/storage.js',line:9,featureId:'js:save'};
+  await show({feature,asked:'记录存在哪里？',position:{file:write.file,line:write.line},positionLabel:'save(entry)',
+    answer:{text:'在这里写入。',sites:[write]}});
+  await get('localAnswer').locator('h3').filter({hasText:'记录存在哪里'}).waitFor();
+  assert.match(await get('position').textContent(),/save\(entry\).*lib\/storage.js:9/);
+  await get('localAnswer').locator('button').click();
+  await expectMessage('locate',{file:write.file,line:write.line,featureId:write.featureId});
+  await show({feature,result:{text:'只有一项相关测试。',sites:[write],threads:[],
+    others:[{file:'other.test.mjs',line:5,label:'其他操作'}]}});
+  assert.ok(await get('result').getByText('其他操作',{exact:false}).isHidden());
+  await get('result').locator('summary').filter({hasText:'其他测试'}).click();
+  await get('result').locator('button').filter({hasText:'其他操作'}).click();
+  await expectMessage('locate',{file:'other.test.mjs',line:5});
+  await get('back').click();
+  await expectMessage('back');
+  await show({saved:{stale:true,savedAt:'2026-01-01T06:08:00Z'},plan:{kind:'node',description:'运行 node:test'}});
+  await get('forget').waitFor();
+  assert.ok(await get('resume').isHidden());
+  await get('forget').click();
+  await expectMessage('forget');
+  await get('check').locator('summary').click();
+  await get('prediction').fill('空值会被拒绝');
+  await get('verify').click();
+  await expectMessage('verify',{prediction:'空值会被拒绝',inputs:[]});
+  const action={id:'jsx:toggle',entry:'Toggle.tsx:3',observable:true,name:'展开详情',groups:[]};
+  const observe={kind:'browser',action:action.name,description:'自动点击「展开详情」，观察实际调用和页面变化。'};
+  await show({entries:[action],total:1});
+  assert.match(await get('features').textContent(),/可观察/);
+  await show({feature:action,plan:observe});
+  assert.equal(await get('checkTitle').textContent(),'观察实际运行');
+  await get('checkTitle').click();
+  assert.equal(await get('plan').textContent(),observe.description);
+  assert.equal(await get('prediction').inputValue(),'');
+  await themes('observe');
+  await get('verify').click();
+  await expectMessage('verify',{prediction:'',inputs:[]});
+  await show({feature:action,plan:observe,busy:true});
+  assert.ok(await get('verify').isDisabled());
+  await get('stopObservation').click();
+  await expectMessage('stopObservation');
+  await show({feature:action,plan:observe});
+  await get('prediction').fill('会展开详情');
+  await get('verify').click();
+  await expectMessage('verify',{prediction:'会展开详情',inputs:[]});
+  const toggle={label:'状态更新',file:'Toggle.tsx',line:6};
+  await show({feature:action,plan:observe,result:{text:'显示了详情。',sites:[toggle]}});
+  await get('result').locator('button').click();
+  await expectMessage('locate',{file:toggle.file,line:toggle.line});
+  assert.ok(await get('flowStart').isHidden());
+  const flowPlan={description:'连续观察页面操作。'};
+  const flow={page:'登录',actions:[{id:1,label:'刷新页面'},{id:4,label:'填写密码',input:true,secret:true}]};
+  await show({flowPlan});
+  await get('flowStart').click();
+  await expectMessage('startFlow');
+  await show({flowPlan,flow});
+  assert.ok(await get('directory').isHidden());
+  assert.ok(await get('home').isDisabled());
+  await get('flowActions').getByText('填写密码').click();
+  await expectMessage('stepFlow',{actionId:4});
+  await show({flowPlan,flow,busy:true});
+  assert.ok(await get('flowActions').getByText('刷新页面').isDisabled());
+  await get('flowStop').click();
+  await expectMessage('stopFlow');
+  const run={kind:'flow',text:'POST /items 200\n刷新后读取到同一条记录。',sites:[write]};
+  const actions=Array.from({length:35},(_,i)=>({id:i+1,label:'选择第 '+(i+1)+' 项'}));
+  await show({flowPlan,flow:{page:'列表',actions},result:run});
+  await get('flowSearch').fill('不存在');
+  await get('flowEmpty').waitFor();
+  await get('flowSearch').fill('第 33 项');
+  assert.equal(await get('flowActions').locator('button:visible').count(),1);
+  await get('flowActions').getByText('选择第 33 项').click();
+  await expectMessage('stepFlow',{actionId:33});
+  await show({flowPlan,flow:{page:'列表',actions},result:run,busy:true});
+  const next={page:'列表 <img src=x>',actions:[{id:1,label:'刷新页面'},{id:5,label:'查看详情'}]};
+  await show({flowPlan,flow:next,result:run});
+  assert.ok(await get('flowSearch').isHidden());
+  assert.equal(await get('flowPage').textContent(),next.page);
+  assert.equal(await page.locator('img').count(),0);
+  assert.ok(await get('flowActions').getByText('填写密码').isHidden());
+  await themes('flow');
+  await get('flowActions').getByText('刷新页面').click();
+  await expectMessage('stepFlow',{actionId:1});
+  await get('result').locator('button').click();
+  await expectMessage('locate',{file:write.file,line:write.line});
+  await get('flowStop').click();
+  await expectMessage('stopFlow');
+  await show({flowPlan,result:run});
+  assert.ok(await get('flowLive').isHidden());
+  assert.ok(await get('home').isEnabled());
+  await get('result').getByText('连续观察记录').waitFor();
+  await get('save').click();
+  await expectMessage('save');
+  await show({plan:{kind:'node',description:'运行 node:test'}});
+  await get('checkTitle').click();
+  await get('verify').click();
+  assert.match(await get('result').textContent(),/先写下你的预测/);
+  assert.equal(catalogMessages.length,0);
+  assert.equal(requests.length,2,'Local evidence queries must not send model requests');
   assert.deepEqual(errors,[]);
-  console.log('PASS 光标跟随、调用返回、暂停与草稿恢复、窄侧栏、练习、取消发送、追问、改动失效与受限模式');
+  console.log('PASS 目录与查证、结构、预测验证、自动观察与停止、连续观察与刷新、续查、深浅色与高对比窄侧栏、调用返回、改动后草稿恢复、模型与受限模式');
 }finally{await browser.close()}

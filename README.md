@@ -6,22 +6,28 @@ Glassbox 帮你看懂自己和团队写出来的代码，包括由 AI 实现的�
 
 比如，点「保存」后页面上的数字变了。这个数字存到哪里了？关掉再打开，程序从哪里把它读回来？沿着这两次操作回到源码，你就能分清哪段代码更新了界面，哪段代码负责保存和读取。
 
-## 日常读代码
+## 从一个功能开始
 
-目前可以用 VS Code 或命令行阅读本地 C/C++ 项目。两者都能定位函数、判断和可能的调用关系，不需要配置模型，也不会编译或运行你的程序。
+**0.4.0 是本地预览版，尚未发布。** 在源码仓库根目录用 Node.js 24 运行 `node cli.mjs explore .` 即可试用。也可以[构建并安装 VS Code 插件或 CLI](docs/Glassbox-Plugins.md#安装本地预览版)。
 
-- **[VS Code 插件](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-Code.vsix)**：在「扩展 → ⋯ → 从 VSIX 安装」中选择下载的文件。打开工程，把光标放进函数，右键「用 Glassbox 讲解」。点「查看」读被调用的函数，再点「← 返回」看调用处怎样使用结果。
-- **[命令行工具](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/glassbox-research-0.3.0.tgz)**：安装 Node.js 24 后，在下载目录运行 `npm install -g ./glassbox-research-0.3.0.tgz`。进入项目目录，运行 `glassbox explain` 从入口开始，或用 `glassbox explain 文件名:行号` 定位到具体代码。
+- **VS Code**：打开受信任的本地工程文件夹，点活动栏的 Glassbox。搜索功能、函数或文件，点一项查看源码。输入问题，点「查找依据」；展开「查看结构」核对哪些地方可能共用同一段代码。
+- **终端**：安装后在工程目录输入 `glassbox`。输入 `/关键词` 搜索，输入编号打开，直接输入问题。用 `b` 返回、`s` 看结构、`?` 看帮助、`q` 退出。
+
+两端默认在本机查找，无需模型。目录能识别部分 JavaScript 事件、接口和 C/C++ 函数，其他源码可按文件查看。C/C++ 还可右键「用 Glassbox 讲解」或运行 `glassbox explain 文件:行号`，沿判断和候选调用往下读。
 
 ### 用一个例子试试
 
-解压 [v0.3.0 体验包](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-0.3.0.zip)，打开 `example` 文件夹。把 `main.cpp` 里的分数从 59 改成 60，`main` 的返回值会怎么变？
+在 Glassbox 仓库里查“工作台点了保存，记录存到哪里？”：
 
-1. 从 `main.cpp:5` 的 `grade(score)` 进入 `grade.hpp`，找出决定是否及格的那一行。
-2. 回到 `main.cpp:6`，看调用者怎样使用 `grade` 的返回值。两个函数返回的数字分别代表什么？
-3. 如果分数是 `-1` 呢？先沿着这两处代码推一遍，再用自己的运行结果核对。
+1. 搜索「保存探索」（终端输入 `/保存探索`），打开对应功能。
+2. 输入「存到哪里」，打开「本地读写」里的 `set(mode, run)`。在 [studio/records.js](studio/records.js) 核对它打开了哪个数据库。这里看到的是源码，尚不能说明刚才那次保存是否成功。
+3. 点「保存进度」或输入 `w`。下次打开同一路径，点「继续上次探索」或输入 `r`。两个入口共享一份本机进度，重新保存会覆盖；源码变化后需要重新查证。
 
-在终端里也可以从 `example` 目录运行 `glassbox explain grade.hpp:3`。源码分析给出的是推断，实际执行了哪条路径需要运行验证。
+想核对预测，展开「验证预测」或输入 `v`，查看范围并确认后才运行。支持在原工程运行识别到的全部 `node:test` 测试，或用 GCC 在临时目录编译一个 C/C++ 入口源文件及其头文件，对比两组标准输入。临时目录不是安全沙箱，只运行可信项目。[验证示例和记录管理](docs/Glassbox-Plugins.md#验证预测)
+
+### 已发布的旧版
+
+GitHub 上的 [v0.3.0 插件](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-Code.vsix)、[v0.3.0 CLI](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/glassbox-research-0.3.0.tgz) 和 [v0.3.0 体验包](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-0.3.0.zip) 可用于 C/C++ 静态阅读，不包含上述新版连续探索、验证和共享进度。
 
 [插件使用说明](docs/Glassbox-Plugins.md) · [离线阅读页](docs/Glassbox-Defense.md) · [版本与下载](https://github.com/aobo-han/Glassbox/releases)
 
@@ -57,7 +63,7 @@ npm test
 
 安装包输出到 `dist/`。只构建 VS Code 插件可以用 `npm run build:vscode`。[插件安装验证](docs/Glassbox-Plugins.md#从源码验证)
 
-也可以直接运行 `node cli.mjs explain ./项目目录`。用 `node cli.mjs features ./项目目录` 查看功能目录，或用 `node cli.mjs self contrast` 查看 Glassbox 自身的一次对照实验。工作台内的「问 Codex」需要已登录的 Codex CLI。
+直接阅读另一个工程可运行 `node cli.mjs explore ./项目目录`。在支持的前后端工程中按 `f`，或在 VS Code 功能目录点「连续观察…」，[从页面操作跟到请求、后端和 SQLite 或 MySQL](docs/Glassbox-Plugins.md#连续观察从页面到数据库)。用 `node cli.mjs features .` 列出当前工程的功能；省略路径会展示内置示例「拾页」。`node cli.mjs self contrast` 用 Glassbox 自身的记录做一次对照实验。工作台内的「问 Codex」需要已登录的 Codex CLI。
 
 </details>
 

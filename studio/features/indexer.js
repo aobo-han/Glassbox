@@ -45,9 +45,9 @@ function manyu(symbols){
   ]}];
 }
 
-function sourceIndex(project){
+function sourceIndex(project,links){
   const {id,sources}=project;
-  const {features,symbols}=javascript(sources);
+  const {features,symbols}=javascript(sources,links);
   if(id==='reading'&&fingerprint(sources,['main.js','lib/books.js','lib/storage.js'])==='0f64cf7e5ae977b8'){
     return {features:reading(features,symbols),symbols};
   }
@@ -104,8 +104,8 @@ function fallback(sources,include=()=>true){
   return Object.keys(sources).filter(f=>include(f)&&sources[f]?.trim()).map(f=>sourceFeature(f,sources[f]));
 }
 
-export function indexFeatures(project,runs=[]){
-  const {features,symbols}=sourceIndex(project),extra=new Map(),seen=new Set();
+export function indexFeatures(project,runs=[],links){
+  const {features,symbols}=sourceIndex(project,links),extra=new Map(),seen=new Set();
   const lines=new Map();
   function valid(step){
     if(!step||!Number.isInteger(step.line)||step.line<1||!Object.hasOwn(project.sources,step.file))return false;

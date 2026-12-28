@@ -6,6 +6,7 @@ import {join} from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath} from 'node:url';
 import {promisify} from 'node:util';
+import {explainCommand} from '../../core/explain-cli.mjs';
 
 const cli=fileURLToPath(new URL('../../cli.mjs',import.meta.url));
 const run=promisify(execFile);
@@ -104,4 +105,42 @@ test('无效选择给出错误，项目内定位不越出目录',async()=>{
   await assert.rejects(invoke(root,'../other.c:1'),{stderr:/超出当前项目/});
   await assert.rejects(invoke(root,'missing.c:1'),{stderr:/找不到/});
   await assert.rejects(invoke(root,'.','--try','x'),{code:1});
+});
+
+test('同一物理行可按名称或 ID 精确查看函数，行号单独使用时列出候选',async()=>{
+  using project=mkdtempDisposableSync(join(tmpdir(),'glassbox-oneline-'));
+  writeFileSync(join(project.path,'a.cpp'),'int one(){ return 11; } int two(){ return 22; }');
+  const menu=await json(project.path,'a.cpp:1');
+  assert.equal(menu.kind,'choices');
+  assert.deepEqual(menu.choices.map(c=>c.name),['one','two']);
+  for(const [selector,n] of [['one',11],[menu.choices[1].id,22]]){
+    const data=await json(project.path,'.',selector);
+    assert.equal(data.steps.length,1);
+    assert.match(data.steps[0].detail,new RegExp(String(n)));
+    assert.doesNotMatch(data.steps[0].code,new RegExp(String(33-n)));
+  }
+});
+
+test('顺着终端的更多步骤能从头读到末行，不跳回函数开头',()=>{
+  using project=mkdtempDisposableSync(join(tmpdir(),'glassbox-pages-'));
+  const rows=['int grade(int n){',
+    ...Array.from({length:34},(_,i)=>'  n += '+i+';'),
+    ...Array.from({length:38},(_,i)=>'  if (n == '+i+') return '+i+';'),
+    '  return -1;','}'];
+  writeFileSync(join(project.path,'a.c'),rows.join('\n'));
+  const seen=new Set();
+  let cursor=1;
+  while(cursor){
+    const {lines}=explainCommand(project.path,'a.c:'+cursor);
+    for(const text of lines){
+      const match=text.match(/^第 (\d+) 行/);
+      if(match)seen.add(Number(match[1]));
+    }
+    const next=lines.find(t=>t.startsWith('更多步骤'))?.match(/a\.c:(\d+)/);
+    if(!next)break;
+    assert.ok(Number(next[1])>cursor&&Number(next[1])<=rows.length);
+    cursor=Number(next[1]);
+  }
+  assert.equal(seen.size,rows.length-2);
+  assert.ok(seen.has(rows.length-1));
 });

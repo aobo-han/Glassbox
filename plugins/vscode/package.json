@@ -1,9 +1,9 @@
 {
   "name": "glassbox-code",
   "type": "module",
-  "displayName": "Glassbox · 代码阅读",
-  "description": "在自己的 C/C++ 项目里跟随光标读代码，查看关键判断、函数调用和返回值。",
-  "version": "0.3.0",
+  "displayName": "Glassbox · 功能探索",
+  "description": "从功能目录找到相关代码，追踪调用与共用位置，比较两次输入的实测结果，下次接着查。",
+  "version": "0.4.0",
   "publisher": "aobo-han",
   "license": "MIT",
   "repository": {"type":"git","url":"https://github.com/aobo-han/Glassbox.git","directory":"plugins/vscode"},
@@ -14,18 +14,18 @@
   "main": "./out/extension.cjs",
   "contributes": {
     "commands": [
+      {"command":"glassbox.catalog","title":"Glassbox: 打开功能目录","icon":"$(list-tree)"},
       {"command":"glassbox.explain","title":"用 Glassbox 讲解","icon":"$(book)"},
       {"command":"glassbox.back","title":"Glassbox: 返回上一次讲解","icon":"$(arrow-left)"},
       {"command":"glassbox.follow","title":"Glassbox: 切换跟随光标"},
-      {"command":"glassbox.practice","title":"用 Glassbox 模拟答辩","icon":"$(comment-discussion)"},
+      {"command":"glassbox.practice","title":"Glassbox: 检查我的理解","icon":"$(comment-discussion)"},
       {"command":"glassbox.refresh","title":"Glassbox: 读取光标位置","icon":"$(refresh)"}
     ],
     "viewsContainers":{"activitybar":[{"id":"glassbox","title":"Glassbox","icon":"icon.svg"}]},
-    "views":{"glassbox":[{"type":"webview","id":"glassbox.coach","name":"代码阅读"}]},
+    "views":{"glassbox":[{"type":"webview","id":"glassbox.coach","name":"功能探索"}]},
     "menus":{
       "editor/context":[
-        {"command":"glassbox.explain","when":"editorLangId == c || editorLangId == cpp","group":"1_modification@90"},
-        {"command":"glassbox.practice","when":"editorLangId == c || editorLangId == cpp","group":"1_modification@91"}
+        {"command":"glassbox.explain","when":"editorLangId == c || editorLangId == cpp","group":"1_modification@90"}
       ],
       "editor/title":[{"command":"glassbox.explain","when":"editorLangId == c || editorLangId == cpp","group":"navigation@88"}],
       "view/title":[{"command":"glassbox.refresh","when":"view == glassbox.coach","group":"navigation"}]

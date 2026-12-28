@@ -109,3 +109,17 @@ test('跳过 #if 0 下的旧入口，工程里其他无法解析的文件仍可�
   assert.deepEqual(others.map(f=>f.name),['broken.h','run.py']);
   assert.ok(others.every(f=>f.entry==='仅源码'));
 });
+
+test('嵌套的匿名函数体不会成为外层函数的直接调用，普通分支中的调用仍可回查',()=>{
+  const {features}=native({'code.cpp':[
+    'int inner(){return 1;} int direct(){return 2;}',
+    'int main(){',
+    '  auto deferred=[](){return inner();};',
+    '  if(direct()){return direct();}',
+    '  return 0;',
+    '}'
+  ].join('\n')});
+  const sites=calls(features[0]);
+  assert.deepEqual(sites.map(([site,target])=>[site.focus,target.label]),[[4,'direct()'],[4,'direct()']]);
+  assert.equal(sites[0][1].column,'int inner(){return 1;} int '.length);
+});

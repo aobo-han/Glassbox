@@ -726,10 +726,11 @@ export function activate(context){
         const {existsSync}=await import('node:fs');
         plan=detectSetupTargets(root,existsSync(repoCli)?cliOpt:{cliPath:null});
       }catch{plan=detectSetupTargets(root,{cliPath:null})}
-      const list=plan.targets.map(t=>`• ${t.name}：${t.path}`).join('\n');
+      const preview=runSetup(root,{dryRun:true,cliPath:plan.entry.args[0]?.endsWith('cli.mjs')?plan.entry.args[0]:null});
+      const list=preview.results.map(r=>`• ${r.name}：${r.path}${r.previousRoot?`（将从 ${r.previousRoot} 切换至当前工程）`:''}`).join('\n');
       const confirmed=await window.showInformationMessage(
-        '一键将当前工程接入本机 AI 工具（自动备份原配置）？',
-        {modal:true,detail:`将写入 Glassbox MCP 接入配置到以下位置：\n${list}`},
+        '一键将当前工程接入本机 AI 工具（首次修改自动生成 .glassbox.bak 备份）？',
+        {modal:true,detail:`将写入 Glassbox MCP 接入配置到以下位置：\n${list}\n\n提示：全局配置会指向本次接入的工程；如需撤回可运行 glassbox setup --uninstall 或 --restore。`},
         '立即接入'
       );
       if(confirmed!=='立即接入')return;

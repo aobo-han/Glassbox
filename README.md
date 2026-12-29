@@ -45,7 +45,10 @@ Glassbox 直接嵌入你的 **VS Code 主编辑区**（或独立本机守护服�
 node cli.mjs setup . --install-vscode
 ```
 
-会自动探测本机已安装的 AI 客户端与 VS Code，安全备份原配置并写入带绝对路径的 MCP 接入（先看预览可加 `--dry-run`）。
+会自动探测本机已安装的 AI 客户端与 VS Code，并在首次修改配置文件前自动生成同目录 `.glassbox.bak` 备份（先看预览可加 `--dry-run`）。
+
+- **多项目切换说明**：全局 MCP 配置（`~/.claude.json`、`~/.codex/config.toml`、`~/.cursor/mcp.json`）始终指向**最后一次执行 `setup` 的工程目录**；切换工程时命令行会明确提示原指向路径。如需按项目隔离，请加 `--project` 写入项目级 `.mcp.json`。
+- **随时可撤回**：运行 `node cli.mjs setup --uninstall` 可仅移除 Glassbox MCP 条目（保留你后续对配置的其他修改）；运行 `node cli.mjs setup --restore` 可直接从 `.glassbox.bak` 恢复至接入前原状。
 
 ### 方式 1：从源码构建 VS Code 扩展
 
@@ -87,6 +90,9 @@ node cli.mjs explore /path/to/your-project
 ## 技术边界与安全设计
 
 - **严格本机回环**：Daemon 仅绑定 `127.0.0.1`，所有文件读取均做 `realpath` 与工作区边界校验，拒绝路径穿越与符号链接越界。
+- **工作区内 `.glassbox/` 状态说明**：运行本机 Hub 或保存画布批注时，会在目标工程根目录生成 `.glassbox/`：
+  - `.glassbox/runtime.json` 为本机临时运行态（含 PID 与回环端口），**建议在你的项目 `.gitignore` 中忽略 `.glassbox/runtime.json`（或整个 `.glassbox/`）**，避免误提交；
+  - `.glassbox/canvas.json` 保存画布坐标与工程批注，可按团队习惯选择保持本地忽略或随仓库共享。
 - **不替你“隐式执行”**：任何测试运行、浏览器附着或对照实验都必须先向你展示具体范围并经明确确认；隔离副本不是操作系统级安全沙箱，请仅在信任的本地项目上运行。
 - **多栈覆盖现状**：静态入口与读写追踪覆盖 JavaScript / TypeScript / React JSX / Vue / C / C++ 及常见前后端路由（Express / FastAPI / Spring Boot / NestJS 等）；动态元编程、复杂宏或运行时反射无法静态穷举时，Glassbox 会诚实标为 `静态推导` 或 `证据不足`。
 - **前后端契约与架构说明**：详见 [docs/Glassbox-V2-Contract.md](docs/Glassbox-V2-Contract.md) 与 [docs/Glassbox-Plugins.md](docs/Glassbox-Plugins.md)。
@@ -118,13 +124,13 @@ npm run test:self
 npm test
 ```
 
-安装包输出至 `dist/`（已被 `.gitignore` 忽略，不污染工作区）。更多 CLI 与桌面助手集成细节见 [docs/Glassbox-Plugins.md](docs/Glassbox-Plugins.md)。
+构建产物输出至 `dist/`（已被本仓库 `.gitignore` 忽略，不混入构建源码）。更多 CLI 与桌面助手集成细节见 [docs/Glassbox-Plugins.md](docs/Glassbox-Plugins.md)，版本变更记录见 [CHANGELOG.md](CHANGELOG.md)。
 
 </details>
 
 ## 历史版本
 
-早期只覆盖 C/C++ 静态阅读的 [v0.3.0 发布包](https://github.com/aobo-han/Glassbox/releases) 仅作归档参考，不包含上述 V2 无界画布、Git 变动映射、MCP 服务及跨栈实测能力。
+详见 [CHANGELOG.md](CHANGELOG.md)。早期只覆盖 C/C++ 静态阅读的 [v0.3.0 已发布旧版](https://github.com/aobo-han/Glassbox/releases/tag/v0.3.0) 仅作归档参考，不包含上述 0.5.0 的 V2 无界画布、Git 变动映射、MCP 服务及跨栈实测能力。
 
 ## 许可证
 

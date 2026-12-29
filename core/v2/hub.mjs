@@ -3,15 +3,25 @@ import {join,relative,resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {execFile,spawn} from 'node:child_process';
 import {fileURLToPath} from 'node:url';
-import {object} from './errors.mjs';
+import {object,V2Error} from './errors.mjs';
 
 const stat=path=>lstatSync(path,{throwIfNoEntry:false});
+const envMs=(name,fallback)=>{
+  const n=Number(process.env[name]);
+  return Number.isFinite(n)&&n>0?Math.floor(n):fallback;
+};
 
 export function canonicalRoot(input){
   const abs=resolve(input||process.cwd());
-  if(abs.startsWith('\\\\'))throw new Error('不支持网络共享路径。');
-  const real=realpathSync(abs);
-  if(!stat(real)?.isDirectory())throw new Error('请选择有效的本机工程目录。');
+  if(abs.startsWith('\\\\'))throw new V2Error(400,'INVALID_ROOT','不支持网络共享路径。');
+  let real;
+  try{real=realpathSync(abs)}
+  catch(err){
+    if(err?.code==='ENOENT')throw new V2Error(400,'INVALID_ROOT','指定的本机工程目录不存在。');
+    if(err?.code==='EACCES'||err?.code==='EPERM')throw new V2Error(403,'INVALID_ROOT','无权限访问指定的本机工程目录。');
+    throw new V2Error(400,'INVALID_ROOT','无法访问指定的本机工程目录。');
+  }
+  if(!stat(real)?.isDirectory())throw new V2Error(400,'INVALID_ROOT','请选择有效的本机工程目录。');
   return real;
 }
 
@@ -72,7 +82,7 @@ export function removeRuntimeInfo(root,{pid,port}={}){
   }catch{}
 }
 
-export async function probeHub(origin,expectedRoot,timeoutMs=700){
+export async function probeHub(origin,expectedRoot,timeoutMs=envMs('GLASSBOX_PROBE_TIMEOUT_MS',700)){
   if(typeof origin!=='string'||!/^http:\/\/127\.0\.0\.1:\d{2,5}$/.test(origin))return null;
   try{
     const res=await fetch(origin+'/api/v2/health',{signal:AbortSignal.timeout(timeoutMs)});
@@ -204,27 +214,38 @@ export function createHubClient(origin,{clientKind='cli',onEvent,onDisconnect}={
   };
 }
 
-export async function ensureDetachedHub(root){
+export async function ensureDetachedHub(root,{timeoutMs=envMs('GLASSBOX_HUB_START_TIMEOUT_MS',8000)}={}){
   const base=canonicalRoot(root);
   const existing=await discoverHub(base);
   if(existing)return {reused:true,origin:existing.origin,port:existing.port,pid:existing.pid};
   const metaUrl=import.meta?.url;
   const cliPath=metaUrl?fileURLToPath(new URL('../../cli.mjs',metaUrl)):null;
-  if(!cliPath)throw new Error('当前环境不支持后台拉起独立 CLI Hub。');
+  if(!cliPath)throw new V2Error(500,'HUB_START_UNSUPPORTED','当前环境不支持后台拉起独立 CLI Hub。');
   const child=spawn(process.execPath,[cliPath,'daemon',base,'--no-open'],{
     cwd:base,
     detached:true,
     stdio:'ignore',
     windowsHide:true
   });
-  child.unref();
-  const deadline=Date.now()+8000;
+  let exited=false;
+  child.once('exit',()=>{exited=true});
+  child.once('error',()=>{exited=true});
+  const deadline=Date.now()+timeoutMs;
   while(Date.now()<deadline){
     const found=await discoverHub(base);
-    if(found)return {reused:false,origin:found.origin,port:found.port,pid:found.pid};
+    if(found){
+      child.unref();
+      return {reused:false,origin:found.origin,port:found.port,pid:found.pid};
+    }
+    if(exited)break;
     await new Promise(r=>setTimeout(r,150));
   }
-  throw new Error('未能启动本机 Glassbox Hub，请检查 Node.js 环境后重试。');
+  // Never leave an untracked orphan daemon behind when startup times out.
+  if(!exited&&child.exitCode===null){
+    try{child.kill()}catch{}
+  }
+  child.unref();
+  throw new V2Error(503,'HUB_START_FAILED','未能启动本机 Glassbox Hub，请检查 Node.js 环境后重试（可通过 GLASSBOX_HUB_START_TIMEOUT_MS 调整等待超时）。');
 }
 
 export function openUrlInBrowser(url){

@@ -10,7 +10,7 @@ const usage=[
   'Glassbox · 统一本机 Hub（VS Code / 无界画布 / Agent MCP / 终端共享同一工程状态）',
   '',
   '常用入口：',
-  '  '+command+' setup [目录]    一键自动探测并接入 Codex / Claude Code / Cursor / VS Code',
+  '  '+command+' setup [目录]    一键自动探测并接入 Codex / Claude Code / Cursor / VS Code（支持 --project / --dry-run / --uninstall / --restore）',
   '  '+command+' open [目录]     后台启动或复用本机 Hub，立即打开无界画布且不阻塞终端',
   '  '+command+' explore [目录]  终端连续探索（按 g 一键切到画布，按 c 跳到 VS Code）',
   '  '+command+' mcp [目录]      启动 MCP 服务接入 AI Agent（自动复用同一 Hub）',
@@ -22,7 +22,7 @@ const usage=[
   '  '+command+' features [路径] [功能名或 ID]        查看功能目录或单功能源码',
   '  '+command+' explain [路径] [函数名或 文件:行号]  C/C++ 静态讲解',
   '  '+command+' self [动作] [--try <条件> --predict same|change]',
-  '非交互命令加 --json 可取得结构化结果。'
+  'setup / open / status / stop / features / explain / self 支持 --json 输出结构化结果。'
 ].join('\n');
 const args=process.argv.slice(2);
 let json=args.includes('--json');
@@ -54,7 +54,7 @@ async function main(){
   const {values,positionals,tokens}=parseArgs({args,allowPositionals:true,tokens:true,options:{
     json:{type:'boolean'},help:{type:'boolean',short:'h'},try:{type:'string'},predict:{type:'string'},
     'no-open':{type:'boolean'},feature:{type:'string'},'dry-run':{type:'boolean'},
-    'install-vscode':{type:'boolean'},project:{type:'boolean'}
+    'install-vscode':{type:'boolean'},project:{type:'boolean'},restore:{type:'boolean'},uninstall:{type:'boolean'}
   }});
   json=!!values.json;
   const flags=tokens.filter(t=>t.kind==='option').map(t=>t.name);
@@ -65,27 +65,34 @@ async function main(){
   const optionId=values.try,expected=values.predict;
   const trial=optionId!==undefined||expected!==undefined;
   if(scope==='setup'){
-    if(trial||positionals.length>2)throw Error(usage);
+    if(trial||positionals.length>2||(values.restore&&values.uninstall))throw Error(usage);
     const root=action??process.cwd();
-    const {runSetup,formatSetupReport}=await import('./core/v2/setup.mjs');
-    const report=runSetup(root,{
-      dryRun:Boolean(values['dry-run']),
-      installVsCode:Boolean(values['install-vscode']),
-      includeProjectMcp:Boolean(values.project)
-    });
+    const {runSetup,restoreSetup,uninstallSetup,formatSetupReport}=await import('./core/v2/setup.mjs');
+    const report=values.restore
+      ?restoreSetup(root,{dryRun:Boolean(values['dry-run']),includeProjectMcp:Boolean(values.project)})
+      :values.uninstall
+        ?uninstallSetup(root,{dryRun:Boolean(values['dry-run']),includeProjectMcp:Boolean(values.project)})
+        :runSetup(root,{
+          dryRun:Boolean(values['dry-run']),
+          installVsCode:Boolean(values['install-vscode']),
+          includeProjectMcp:Boolean(values.project)
+        });
     return output(report,formatSetupReport(report));
   }
-  if(scope==='open'||scope==='canvas'||scope==='daemon'||scope==='mcp'||scope==='stop'){
+  if(scope==='open'||scope==='canvas'||scope==='stop'){
+    if(trial||positionals.length>2)throw Error(usage);
+    const root=action??process.cwd();
+    if(scope==='stop')return (await import('./core/v2/daemon.mjs')).stopCommand(root,{json});
+    return (await import('./core/v2/daemon.mjs')).openCommand(root,{
+      open:!values['no-open'],
+      featureId:values.feature||null,
+      json
+    });
+  }
+  if(scope==='daemon'||scope==='mcp'){
     if(trial||json||positionals.length>2)throw Error(usage);
     const root=action??process.cwd();
     if(scope==='mcp')return (await import('./core/v2/mcp-server.mjs')).mcpCommand(root);
-    if(scope==='stop')return (await import('./core/v2/daemon.mjs')).stopCommand(root);
-    if(scope==='open'||scope==='canvas'){
-      return (await import('./core/v2/daemon.mjs')).openCommand(root,{
-        open:!values['no-open'],
-        featureId:values.feature||null
-      });
-    }
     return (await import('./core/v2/daemon.mjs')).daemonCommand(root,{
       open:false,
       featureId:values.feature||null

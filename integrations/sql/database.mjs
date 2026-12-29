@@ -16,9 +16,23 @@ const pgBin = fileURLToPath(new URL('./node_modules/@embedded-postgres/windows-x
 const mysqlBase = path.join(root, 'temp/mysqlmsn/binaries/8.4.6/mysql');
 const engines = new Map();
 const children = new Set();
-process.once('exit',()=>{for(const child of children) child.kill();});
+const exitCleanups = new Set();
+process.once('exit',()=>{
+  for(const child of children) try{child.kill();}catch{}
+  for(const fn of exitCleanups) try{fn();}catch{}
+});
 const token = () => randomBytes(12).toString('hex');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+function spawnWait(cmd, args, opts) {
+  return new Promise((resolve, reject) => {
+    const p = spawn(cmd, args, opts);
+    p.once('error', reject);
+    p.once('exit', (code, signal) => {
+      if (code === 0) resolve();
+      else reject(Error(`${path.basename(cmd)} exited with ${code ?? signal}`));
+    });
+  });
+}
 async function freePort() {
   const s = createServer();
   await new Promise((r,j) => s.once('error',j).listen(0,'127.0.0.1',r));
@@ -42,15 +56,32 @@ async function start(engine) {
   await fs.mkdir(dir, {recursive:true});
   const data = path.join(dir,'data'), password = token(), port = await freePort();
   const user = engine === 'mysql' ? 'root' : 'gb_admin';
-  let child;
+  let child, pgStarted = false, pgCleanup = null;
   try {
     if (engine === 'postgresql') {
       const pw = path.join(dir,'pw');
+      const pgLog = path.join(dir,'postgres.log');
       await fs.writeFile(pw,password+'\n');
       try {
         await exec(path.join(pgBin,'initdb.exe'), ['-D',data,'-U',user,'--auth=scram-sha-256','--pwfile',pw,'-E','UTF8','--no-locale'], {windowsHide:true});
       } finally { await fs.rm(pw,{force:true}); }
-      child = spawn(path.join(pgBin,'postgres.exe'), ['-D',data,'-h','127.0.0.1','-p',String(port)], {windowsHide:true,stdio:'ignore'});
+      // Use pg_ctl.exe on Windows so elevated accounts (e.g. GitHub Actions runneradmin)
+      // drop Administrator privileges via CreateRestrictedProcess before launching postgres.exe.
+      try {
+        await spawnWait(path.join(pgBin,'pg_ctl.exe'), [
+          'start','-D',data,'-l',pgLog,'-o',`-h 127.0.0.1 -p ${port}`,'-w','-t','30'
+        ], {windowsHide:true,stdio:'ignore'});
+        pgStarted = true;
+      } catch (startErr) {
+        const logTail = await fs.readFile(pgLog,'utf8').then(t=>t.trim().slice(-600)).catch(()=>'');
+        throw Error('SQL engine failed to start: ' + startErr.message + (logTail ? '\n' + logTail : ''));
+      }
+      const pidText = await fs.readFile(path.join(data,'postmaster.pid'),'utf8').catch(()=>'');
+      const pgPid = Number.parseInt(pidText.split(/\r?\n/)[0] || '', 10);
+      if (Number.isInteger(pgPid) && pgPid > 0) {
+        pgCleanup = () => { try { process.kill(pgPid); } catch {} };
+        exitCleanups.add(pgCleanup);
+      }
     } else {
       const exe = path.join(mysqlBase,'bin/mysqld.exe');
       await fs.access(exe).catch(() => {throw Error('Run integrations/sql/install.ps1 to download MySQL first');});
@@ -58,22 +89,23 @@ async function start(engine) {
       const init = path.join(dir,'init.sql');
       await fs.writeFile(init,"ALTER USER 'root'@'localhost' IDENTIFIED BY '"+password+"';\n");
       child = spawn(exe,['--no-defaults','--basedir='+mysqlBase,'--datadir='+data,'--bind-address=127.0.0.1','--port='+port,'--mysqlx=0','--skip-log-bin','--init-file='+init],{windowsHide:true,stdio:'ignore'});
+      children.add(child);
+      child.once('exit',()=>children.delete(child));
+      child.on('error',()=>children.delete(child));
     }
-    children.add(child);
-    child.once('exit',()=>children.delete(child));
-    child.on('error',()=>children.delete(child));
     const adminOpts = {host:'127.0.0.1',port,user,password, database:engine === 'mysql' ? 'mysql' : 'postgres'};
     let admin, last;
     for (let i=0;i<150;i++) {
       try { admin = await connect(engine,adminOpts); break; }
-      catch(e) { last=e; if (child.exitCode !== null) break; await sleep(200); }
+      catch(e) { last=e; if (child && child.exitCode !== null) break; await sleep(200); }
     }
     if (!admin) throw Error('SQL engine failed to start: '+last);
     if (engine === 'mysql') await fs.rm(path.join(dir,'init.sql'),{force:true});
     await admin.end();
     const stop = async () => {
+      if (pgCleanup) exitCleanups.delete(pgCleanup);
       if (engine === 'postgresql') {
-        await exec(path.join(pgBin,'pg_ctl.exe'),['-D',data,'-m','fast','stop'],{windowsHide:true}).catch(()=>child.kill());
+        await exec(path.join(pgBin,'pg_ctl.exe'),['-D',data,'-m','fast','stop'],{windowsHide:true}).catch(()=>{if(pgCleanup)pgCleanup();});
       } else {
         const c = await connect(engine,adminOpts).catch(()=>null);
         if (c) { await query(c,engine,'SHUTDOWN').catch(()=>{}); await c.end().catch(()=>{}); }
@@ -83,6 +115,8 @@ async function start(engine) {
     };
     return {adminOpts, child, stop};
   } catch(e) {
+    if (pgCleanup) { exitCleanups.delete(pgCleanup); pgCleanup(); }
+    if (pgStarted) await exec(path.join(pgBin,'pg_ctl.exe'),['-D',data,'-m','immediate','stop'],{windowsHide:true}).catch(()=>{});
     if (child) child.kill();
     await fs.rm(dir,{recursive:true,force:true,maxRetries:5,retryDelay:250}).catch(()=>{});
     throw e;

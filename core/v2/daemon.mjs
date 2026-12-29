@@ -101,7 +101,18 @@ export function createDaemon(root,{onEvent,onOpenEditor,hostSurface,bundledCanva
     res.write(': connected\n\n');
     clients.set(res,kind);
     broadcast('surfaces.changed',surfaceSummary());
-    heartbeat??=setInterval(()=>{for(const client of clients.keys())client.write(': ping\n\n')},15000).unref();
+    heartbeat??=setInterval(()=>{
+      for(const client of [...clients.keys()]){
+        try{
+          if(client.destroyed||client.writableEnded)clients.delete(client);
+          else client.write(': ping\n\n');
+        }catch{
+          clients.delete(client);
+          client.destroy();
+        }
+      }
+      if(!clients.size){clearInterval(heartbeat);heartbeat=undefined}
+    },15000).unref();
     res.once('close',()=>{
       clients.delete(res);
       broadcast('surfaces.changed',surfaceSummary());
@@ -252,7 +263,7 @@ export function createDaemon(root,{onEvent,onOpenEditor,hostSurface,bundledCanva
   return {engine,handle,listen,close,surfaces:surfaceSummary};
 }
 
-export async function openCommand(root,{open=true,featureId=null}={}){
+export async function openCommand(root,{open=true,featureId=null,json=false}={}){
   const hub=await ensureDetachedHub(root);
   const url=new URL('/canvas',hub.origin);
   if(featureId){
@@ -263,16 +274,21 @@ export async function openCommand(root,{open=true,featureId=null}={}){
       body:JSON.stringify({featureId,source:'cli'})
     }).catch(()=>{});
   }
+  if(open)openUrlInBrowser(url.href);
+  if(json){
+    console.log(JSON.stringify({ok:true,reused:hub.reused,origin:hub.origin,port:hub.port,pid:hub.pid,url:url.href,opened:open}));
+    return;
+  }
   const tag=hub.reused?'已复用运行中的本机 Hub':'已在后台启动本机 Hub';
   console.log('Glassbox · '+tag+'  →  '+url.href);
   if(!hub.reused)console.log('终端可继续使用；运行 glassbox status 查看联动状态，glassbox stop 停止后台 Hub。');
-  if(open)openUrlInBrowser(url.href);
 }
 
-export async function stopCommand(root){
+export async function stopCommand(root,{json=false}={}){
   const hub=await discoverHub(root);
   if(!hub){
-    console.log('Glassbox · 当前工程没有运行中的本机 Hub。');
+    if(json)console.log(JSON.stringify({ok:true,stopped:false,running:false}));
+    else console.log('Glassbox · 当前工程没有运行中的本机 Hub。');
     return;
   }
   const res=await fetch(hub.origin+'/api/v2/shutdown',{
@@ -281,14 +297,17 @@ export async function stopCommand(root){
     body:'{}'
   }).then(r=>r.json()).catch(()=>null);
   if(res?.ok){
-    console.log('Glassbox · 已停止本机 Hub（'+hub.origin+'）。');
+    if(json)console.log(JSON.stringify({ok:true,stopped:true,origin:hub.origin,pid:hub.pid}));
+    else console.log('Glassbox · 已停止本机 Hub（'+hub.origin+'）。');
     return;
   }
   if(res?.managedBy){
-    console.log('Glassbox · 当前 Hub 由 '+res.managedBy+' 托管，关闭对应窗口时会自动释放。');
+    if(json)console.log(JSON.stringify({ok:false,stopped:false,managedBy:res.managedBy,origin:hub.origin,pid:hub.pid}));
+    else console.log('Glassbox · 当前 Hub 由 '+res.managedBy+' 托管，关闭对应窗口时会自动释放。');
     return;
   }
-  console.log('Glassbox · 未能停止 '+hub.origin+'，请检查对应进程（PID '+hub.pid+'）。');
+  if(json)console.log(JSON.stringify({ok:false,stopped:false,origin:hub.origin,pid:hub.pid}));
+  else console.log('Glassbox · 未能停止 '+hub.origin+'，请检查对应进程（PID '+hub.pid+'）。');
 }
 
 export async function daemonCommand(root,{open=false,featureId=null}={}){

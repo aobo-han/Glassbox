@@ -3,8 +3,8 @@
 下文介绍 **0.5.0 本地预览版**。Glassbox 提供四种互补入口，共享同一套本机证据引擎：
 
 - **VS Code 扩展（推荐）**：左侧活动栏提供原生「功能树 · 无界画布」与「功能探索」，单击功能在主编辑区打开无界画布，点击卡片 `file:line` 直接中右分屏跳到真实源码，点击行内 `+` 叠放多条功能链路对比共用位置。
-- **本机无界画布服务（Daemon）**：在任意工程根目录运行 `node cli.mjs daemon .`（或安装 CLI 后运行 `glassbox daemon .`），即可在浏览器打开本机无界画布（`http://127.0.0.1:43191/canvas`），所有画布坐标与工程批注持久化至 `.glassbox/canvas.json`。
-- **MCP Server**：运行 `node cli.mjs mcp .`（或 `glassbox mcp .`）以 stdio 方式接入 Claude Code / Codex / Cursor 等 AI Coding Agent，暴露功能目录、调用图、节点展开与画布批注。
+- **本机无界画布服务（Daemon / Hub）**：在任意工程根目录运行 `node cli.mjs open .`（或安装 CLI 后运行 `glassbox open .` / `glassbox daemon .`），即可在浏览器打开本机无界画布（默认优先 `http://127.0.0.1:43195/canvas`，被占用时自动分配端口），所有画布坐标与工程批注持久化至 `.glassbox/canvas.json`（临时运行态 `.glassbox/runtime.json` 建议加入项目 `.gitignore`）。
+- **MCP Server 与一键接入**：运行 `node cli.mjs setup .` 可自动探测并写入 Codex / Claude Code / Cursor 的 MCP 接入（首次修改前会备份原配置为 `.glassbox.bak`；全局配置指向最后一次 `setup` 的工程，切换时会提示原路径，按项目隔离请加 `--project`；随时可用 `--uninstall` 或 `--restore` 撤回）。也可直接运行 `node cli.mjs mcp .`（或 `glassbox mcp .`）手动接入。
 - **终端连续探索（CLI）**：运行 `node cli.mjs explore .` 或 `glassbox`，纯终端查依据、看结构、跑对照实验。
 
 ## 安装本地预览版
@@ -178,9 +178,9 @@ glassbox explain . grade
 
 运行后可以直接问「刚才的两组结果有什么不同？」或「失败的是哪项测试？」。实测、源码候选与旧版报告有不同的标记。切换话题时请核对当前入口；同名、歧义时先从候选中选择，不确定时补充操作前后实际看到的文字。可按原方式保存记录，助手端请在确认运行时一并要求保存。
 
-## 已发布的旧版
+## 已发布的旧版（仅作归档参考）
 
-GitHub 的 [v0.3.0 VSIX](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-Code.vsix)、[v0.3.0 CLI](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/glassbox-research-0.3.0.tgz) 和 [v0.3.0 体验包](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-0.3.0.zip) 提供 C/C++ 静态阅读，不含 0.5.0 的连续探索、运行验证和共享进度。
+GitHub 的 [v0.3.0 VSIX](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-Code.vsix)、[v0.3.0 CLI](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/glassbox-research-0.3.0.tgz) 和 [v0.3.0 体验包](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-0.3.0.zip) 为早期归档版本，仅提供 C/C++ 静态阅读，不含 0.5.0 的 V2 无界画布、Git 变动映射、MCP 服务、连续探索、运行验证和共享进度。
 
 旧体验包的 `example/main.cpp` 把分数写成常量 `59`，不读取标准输入。可在 `example` 下运行 `glassbox explain grade.hpp:3`，核对调用者怎样使用返回值；要试两组标准输入，请使用上面的预览版示例。
 

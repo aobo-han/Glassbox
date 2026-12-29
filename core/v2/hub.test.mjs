@@ -9,7 +9,8 @@ import {promisify} from 'node:util';
 import {createInterface} from 'node:readline';
 import {fileURLToPath} from 'node:url';
 import {createDaemon} from './daemon.mjs';
-import {createHubClient,discoverHub} from './hub.mjs';
+import {canonicalRoot,createHubClient,discoverHub} from './hub.mjs';
+import {V2Error} from './errors.mjs';
 
 const execFileAsync=promisify(execFile);
 
@@ -127,24 +128,30 @@ test('MCP 自动复用正在运行的本机 Hub 并实时推送 Agent 焦点',{t
   }
 });
 
-test('glassbox open 后台启动不阻塞终端，glassbox stop 优雅关闭并清理 runtime.json',{timeout:25000},async()=>{
+test('glassbox open 后台启动不阻塞终端，支持 --json，glassbox stop 优雅关闭并清理 runtime.json',{timeout:25000},async()=>{
+  assert.throws(()=>canonicalRoot('\\\\server\\share\\proj'),err=>err instanceof V2Error&&err.code==='INVALID_ROOT');
+  assert.throws(()=>canonicalRoot(join(tmpdir(),'glassbox-nonexistent-'+Date.now())),err=>err instanceof V2Error&&err.code==='INVALID_ROOT');
   using tmp=mkdtempDisposableSync(join(tmpdir(),'gb-open-stop-'));
   writeFileSync(join(tmp.path,'app.js'),'export function hello(){return 42}');
   try{
-    const {stdout:openOut}=await execFileAsync(process.execPath,[cli,'open',tmp.path,'--no-open'],{
+    const {stdout:openOut}=await execFileAsync(process.execPath,[cli,'open',tmp.path,'--no-open','--json'],{
       encoding:'utf8',windowsHide:true,timeout:12000
     });
-    assert.match(openOut,/http:\/\/127\.0\.0\.1:\d+\/canvas/);
+    const openJson=JSON.parse(openOut);
+    assert.equal(openJson.ok,true);
+    assert.match(openJson.url,/http:\/\/127\.0\.0\.1:\d+\/canvas/);
     const found=await discoverHub(tmp.path);
     assert.ok(found?.origin);
     const {stdout:reuseOut}=await execFileAsync(process.execPath,[cli,'open',tmp.path,'--no-open'],{
       encoding:'utf8',windowsHide:true,timeout:12000
     });
     assert.match(reuseOut,/已复用/);
-    const {stdout:stopOut}=await execFileAsync(process.execPath,[cli,'stop',tmp.path],{
+    const {stdout:stopOut}=await execFileAsync(process.execPath,[cli,'stop',tmp.path,'--json'],{
       encoding:'utf8',windowsHide:true,timeout:12000
     });
-    assert.match(stopOut,/已停止/);
+    const stopJson=JSON.parse(stopOut);
+    assert.equal(stopJson.ok,true);
+    assert.equal(stopJson.stopped,true);
     await new Promise(r=>setTimeout(r,200));
     assert.equal(await discoverHub(tmp.path),null);
   }finally{

@@ -2,6 +2,7 @@ import {createInterface} from 'node:readline';
 import {once} from 'node:events';
 import manifest from '../../package.json' with {type:'json'};
 import {createDaemon} from './daemon.mjs';
+import {createHubClient,discoverHub} from './hub.mjs';
 import {object,publicError,V2Error} from './errors.mjs';
 
 const protocols=['2025-11-25','2025-06-18','2025-03-26','2024-11-05'];
@@ -64,14 +65,49 @@ function notes(doc,builder){
 function createTools(daemon){
   let listening;
   const {engine}=daemon;
+
+  async function remoteHub(){
+    const found=await discoverHub(engine.root);
+    if(!found||found.pid===process.pid)return null;
+    return createHubClient(found.origin,{clientKind:'mcp'});
+  }
+
+  async function syncFocus(hub,patch){
+    const payload={...patch,source:'mcp'};
+    engine.setFocus(payload);
+    if(hub)await hub.setFocus(payload).catch(()=>{});
+  }
+
   return async(name,args,signal)=>{
-    if(name==='glassbox_run_experiment')return engine.experiment(args,signal);
+    const hub=await remoteHub();
+    if(name==='glassbox_run_experiment'){
+      if(hub){
+        try{return await hub.experiment(args,signal)}
+        catch(e){if(e?.status&&e.status<500)throw e}
+      }
+      return engine.experiment(args,signal);
+    }
     const {snapshot,builder}=await engine.read();
     signal.throwIfAborted();
     const {featureId,nodeId}=args;
     switch(name){
-      case 'glassbox_list_features':return snapshot;
-      case 'glassbox_get_feature_graph':return builder.graph(featureId);
+      case 'glassbox_list_features':{
+        if(hub){
+          try{return await hub.workspace()}catch{}
+        }
+        return snapshot;
+      }
+      case 'glassbox_get_feature_graph':{
+        let graph;
+        if(hub){
+          try{graph=await hub.graph(featureId)}
+          catch(e){if(e?.status===404)throw e}
+        }
+        graph??=builder.graph(featureId);
+        const entry=snapshot.features.find(f=>f.id===featureId);
+        await syncFocus(hub,{featureId,nodeId:graph.nodes[0]?.id,label:entry?.name});
+        return graph;
+      }
       case 'glassbox_diff_impact':return builder.impact();
       case 'glassbox_plan_experiment':{
         const {nodes}=builder.graph(featureId);
@@ -84,16 +120,31 @@ function createTools(daemon){
         }
         return [...options.values()];
       }
-      case 'glassbox_read_canvas_notes':return notes(engine.canvas.read(snapshot.version,args.id),builder);
+      case 'glassbox_read_canvas_notes':{
+        const doc=hub
+          ?await hub.readCanvas(args.id||'default').catch(()=>engine.canvas.read(snapshot.version,args.id))
+          :engine.canvas.read(snapshot.version,args.id);
+        const activeFocus=hub
+          ?(await hub.getFocus().catch(()=>({focus:engine.getFocus()}))).focus
+          :engine.getFocus();
+        return {...notes(doc,builder),focus:activeFocus??null};
+      }
       case 'glassbox_open_canvas':{
         const id=featureId??snapshot.features[0]?.id??null;
         if(id)builder.graph(id);
-        // A port allocated by the OS avoids trusting an unrelated listener
-        // bound to the default CLI port, including daemons for other roots.
-        listening??=daemon.listen().catch(e=>{listening=undefined;throw e});
-        const url=new URL('/canvas',await listening);
+        const entry=id?snapshot.features.find(f=>f.id===id):null;
+        let origin;
+        if(hub){
+          origin=hub.origin;
+        }else{
+          // Advertise our Hub so VS Code, CLI, and browser tabs opened next share this exact runtime.
+          listening??=daemon.listen(0,{advertise:true}).catch(e=>{listening=undefined;throw e});
+          origin=await listening;
+        }
+        if(id)await syncFocus(hub,{featureId:id,label:entry?.name});
+        const url=new URL('/canvas',origin);
         if(id)url.searchParams.set('feature',id);
-        return {url:url.href,featureId:id,version:snapshot.version};
+        return {url:url.href,featureId:id,version:snapshot.version,reusedHub:Boolean(hub)};
       }
     }
   };

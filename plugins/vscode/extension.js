@@ -10,6 +10,8 @@ import {lesson,coachPrompt} from '../../studio/features/lesson.js';
 import {native} from '../../studio/features/indexer-native.js';
 import {createCanvasController} from './canvas-panel.js';
 import {createFeatureTreeProvider} from './feature-tree.js';
+import {createGlassboxCodeLensProvider} from './codelens.js';
+import {detectSetupTargets,runSetup} from '../../core/v2/setup.mjs';
 import panel from './panel.html';
 
 const {window,workspace,commands}=vscode;
@@ -608,13 +610,75 @@ export function activate(context){
   }};
   const sub=context.subscriptions;
   const getRootPath=()=>folder()?.fsPath;
-  let featureTree;
-  const canvasController=createCanvasController(context,getRootPath,()=>{featureTree?.reload()});
+  let featureTree,codeLensProvider,statusBar,editorSyncTimer,prewarmTimer;
+  function updateStatusBar(info={}){
+    if(!statusBar)return;
+    const root=getRootPath();
+    if(!root){statusBar.hide();return}
+    const diffCount=info.diffCount||0;
+    const s=info.surfaces;
+    const external=(s?.canvas||0)+(s?.mcp||0)+(s?.cli||0);
+    const parts=['$(type-hierarchy-sub) Glassbox'];
+    if(diffCount>0)parts.push(`${diffCount} 变动`);
+    if(external>0)parts.push('Hub 同步');
+    else if(info.followEditor)parts.push('跟随光标');
+    statusBar.text=parts.join(' · ');
+    statusBar.tooltip='点击在 Glassbox 无界画布中定位当前代码 (Alt+G)\n快捷键：Ctrl+Alt+G 打开画布 · Ctrl+Alt+Shift+G 跨端联动';
+    statusBar.show();
+  }
+  async function sendToNativeChat(payload){
+    const text=typeof payload==='string'?payload:payload?.prompt;
+    if(!text)return false;
+    await vscode.env?.clipboard?.writeText?.(text).catch?.(()=>{});
+    try{
+      await commands.executeCommand('workbench.action.chat.open',{query:text});
+      window.setStatusBarMessage?.('Glassbox：已将证据上下文直接发往 AI 对话',3200);
+      return true;
+    }catch{
+      window.showInformationMessage('已复制 Glassbox 证据上下文，可直接粘贴到 Codex / Claude Code / AI 对话。');
+      return false;
+    }
+  }
+  if(typeof window.createStatusBarItem==='function'){
+    statusBar=window.createStatusBarItem(vscode.StatusBarAlignment?.Left??1,90);
+    statusBar.command='glassbox.locateInCanvas';
+    sub.push(statusBar);
+    updateStatusBar();
+  }
+  const canvasController=createCanvasController(context,getRootPath,()=>{
+    featureTree?.reload();
+    codeLensProvider?.refresh();
+  },updateStatusBar,sendToNativeChat);
   featureTree=createFeatureTreeProvider(canvasController,getRootPath);
+  codeLensProvider=createGlassboxCodeLensProvider(canvasController,getRootPath);
+
+  if(typeof vscode.languages?.registerCodeLensProvider==='function'){
+    sub.push(vscode.languages.registerCodeLensProvider({scheme:'file'},codeLensProvider),codeLensProvider);
+  }
+  // Silent background pre-warm so opening Canvas / CodeLens is instant (<50ms)
+  if(getRootPath()){
+    prewarmTimer=setTimeout(()=>canvasController.prewarm(),700);
+    if(typeof prewarmTimer.unref==='function')prewarmTimer.unref();
+    sub.push({dispose:()=>clearTimeout(prewarmTimer)});
+  }
+
+  function scheduleEditorCanvasSync(editor=window.activeTextEditor){
+    clearTimeout(editorSyncTimer);
+    if(!canvasController.isOpen()||!canvasController.isFollowingEditor())return;
+    const root=getRootPath();
+    if(!root||!editor||editor.document.uri.scheme!=='file')return;
+    const rel=relative(root,editor.document.fileName).replaceAll('\\','/');
+    if(rel.startsWith('..'))return;
+    const line=editor.selection.active.line+1;
+    editorSyncTimer=setTimeout(()=>{
+      void canvasController.syncFromEditor(rel,line);
+    },220);
+  }
 
   if(typeof window.registerTreeDataProvider==='function'){
     sub.push(window.registerTreeDataProvider('glassbox.features',featureTree));
   }
+  const revealLegacyCoach=()=>commands.executeCommand('setContext','glassbox.legacyPanelVisible',true);
   sub.push(
     commands.registerCommand('glassbox.openCanvas',()=>canvasController.open()),
     commands.registerCommand('glassbox.openFeatureOnCanvas',item=>{
@@ -625,8 +689,118 @@ export function activate(context){
       const id=typeof item==='string'?item:item?.feature?.id;
       if(id)canvasController.stackFeature(id);
     }),
+    commands.registerCommand('glassbox.locateInCanvas',async()=>{
+      const root=getRootPath();
+      const editor=window.activeTextEditor;
+      if(!root||!editor||editor.document.uri.scheme!=='file'){
+        canvasController.open();
+        return;
+      }
+      const rel=relative(root,editor.document.fileName).replaceAll('\\','/');
+      if(rel.startsWith('..')){
+        canvasController.open();
+        return;
+      }
+      const line=editor.selection.active.line+1;
+      try{return await canvasController.locateInCanvas(rel,line)}
+      catch(err){window.showWarningMessage('定位失败：'+(err?.message||err))}
+    }),
+    commands.registerCommand('glassbox.sendToChat',async payload=>{
+      if(payload)return sendToNativeChat(payload);
+      const root=getRootPath(),editor=window.activeTextEditor;
+      if(!root||!editor)return;
+      const rel=relative(root,editor.document.fileName).replaceAll('\\','/');
+      const line=editor.selection.active.line+1;
+      return sendToNativeChat(`[Glassbox 源码定位]\n- 文件：${rel}:${line}\n请结合 Glassbox MCP 证据帮我分析这段逻辑。`);
+    }),
+    commands.registerCommand('glassbox.setupAiTools',async()=>{
+      const root=getRootPath();
+      if(!root){
+        window.showWarningMessage('请先打开受信任的本地工程文件夹。');
+        return;
+      }
+      const repoCli=join(context.extensionPath,'..','..','cli.mjs');
+      const cliOpt={cliPath:repoCli};
+      let plan;
+      try{
+        const {existsSync}=await import('node:fs');
+        plan=detectSetupTargets(root,existsSync(repoCli)?cliOpt:{cliPath:null});
+      }catch{plan=detectSetupTargets(root,{cliPath:null})}
+      const list=plan.targets.map(t=>`• ${t.name}：${t.path}`).join('\n');
+      const confirmed=await window.showInformationMessage(
+        '一键将当前工程接入本机 AI 工具（自动备份原配置）？',
+        {modal:true,detail:`将写入 Glassbox MCP 接入配置到以下位置：\n${list}`},
+        '立即接入'
+      );
+      if(confirmed!=='立即接入')return;
+      const report=runSetup(root,{dryRun:false,cliPath:plan.entry.args[0]?.endsWith('cli.mjs')?plan.entry.args[0]:null});
+      const updated=report.results.filter(r=>r.status==='updated'||r.status==='unchanged').map(r=>r.name);
+      window.showInformationMessage(updated.length
+        ?`Glassbox 已接入：${updated.join('、')}（重载对应 AI 客户端即可共享当前 Hub）。`
+        :'未修改任何配置，请在终端运行 glassbox setup 查看详情。');
+    }),
+    commands.registerCommand('glassbox.surfaceMenu',async()=>{
+      const root=getRootPath();
+      if(!root){
+        window.showWarningMessage('请先打开受信任的本地工程文件夹。');
+        return;
+      }
+      let hub=null;
+      try{hub=await canvasController.getHubInfo()}catch{}
+      const canvasUrl=hub?.origin?`${hub.origin}/canvas`:null;
+      const items=[
+        {id:'canvas',label:'$(type-hierarchy-sub) 在主编辑区打开无界画布',description:'Ctrl+Alt+G · 分屏联动源码'},
+        {id:'setup',label:'$(sparkle) 一键接入本机 AI 工具',description:'自动配置 Codex / Claude Code / Cursor 共享当前 Hub'},
+        {id:'follow-editor',label:canvasController.isFollowingEditor()?'$(eye-closed) 关闭画布跟随编辑光标':'$(eye) 开启画布跟随编辑光标',description:'分屏读代码时自动高亮画布对应节点'},
+        ...(canvasUrl?[{id:'browser',label:'$(globe) 在独立浏览器打开同步画布',description:canvasUrl}]:[]),
+        {id:'mcp',label:'$(plug) 复制 Agent (MCP) 配置 JSON',description:'手动接入其他支持 MCP 的客户端'},
+        {id:'cli',label:'$(terminal) 在集成终端启动 CLI 探索',description:'按 g 推回画布，按 c 跳回编辑器'},
+        {id:'legacy',label:'$(history) 打开旧版功能探索面板（兼容）',description:'C/C++ 光标讲解与 V1 连续观察'}
+      ];
+      const picked=await window.showQuickPick(items,{
+        title:'Glassbox · 统一本机 Hub 联动',
+        placeHolder:hub?.origin?`共享引擎运行中：${hub.origin}`:'选择要切换或联动的入口'
+      });
+      if(!picked)return;
+      if(picked.id==='canvas')return canvasController.open();
+      if(picked.id==='setup')return commands.executeCommand('glassbox.setupAiTools');
+      if(picked.id==='follow-editor'){
+        const next=canvasController.setFollowEditor(!canvasController.isFollowingEditor());
+        window.showInformationMessage(next?'已开启画布跟随编辑光标（移动代码光标时静默定位对应节点）。':'已关闭画布跟随编辑光标。');
+        return;
+      }
+      if(picked.id==='browser'&&canvasUrl){
+        await vscode.env.openExternal(vscode.Uri.parse(canvasUrl));
+        return;
+      }
+      if(picked.id==='mcp'){
+        const snippet=JSON.stringify({
+          mcpServers:{
+            glassbox:{
+              command:'glassbox',
+              args:['mcp',root]
+            }
+          }
+        },null,2);
+        await vscode.env.clipboard.writeText(snippet);
+        window.showInformationMessage('已复制 MCP 配置（同时可把 command 改为 node + cli.mjs 路径）；Agent 接入后将自动复用当前 VS Code Hub。');
+        return;
+      }
+      if(picked.id==='cli'){
+        const term=window.createTerminal({name:'Glassbox CLI',cwd:root});
+        term.show(false);
+        term.sendText('glassbox explore .',false);
+        return;
+      }
+      if(picked.id==='legacy'){
+        await revealLegacyCoach();
+        await commands.executeCommand('glassbox.coach.focus');
+        void browse();
+      }
+    }),
     commands.registerCommand('glassbox.refreshCanvasTree',()=>{
       void featureTree.reload();
+      codeLensProvider?.refresh();
       canvasController.refresh();
     }),
     featureTree,
@@ -635,19 +809,24 @@ export function activate(context){
   );
   sub.push(commands.registerCommand('glassbox.back',back),
     commands.registerCommand('glassbox.catalog',async()=>{
+      await revealLegacyCoach();
       const result=browse();
       await commands.executeCommand('glassbox.coach.focus');
       return result;
     }),
     commands.registerCommand('glassbox.follow',async()=>{
       const value=toggle();
-      if(!view?.visible)await commands.executeCommand('glassbox.coach.focus');
+      if(!view?.visible){
+        await revealLegacyCoach();
+        await commands.executeCommand('glassbox.coach.focus');
+      }
       return value;
     }),
-    window.onDidChangeActiveTextEditor(followCursor),
-    window.onDidChangeTextEditorSelection(e=>{if(e.textEditor===window.activeTextEditor)followCursor()}));
+    window.onDidChangeActiveTextEditor(e=>{followCursor();updateStatusBar();scheduleEditorCanvasSync(e)}),
+    window.onDidChangeTextEditorSelection(e=>{if(e.textEditor===window.activeTextEditor){followCursor();scheduleEditorCanvasSync(e.textEditor)}}));
   for(const [id,mode] of [['explain','explain'],['practice','practice'],['refresh','explain']]){
     sub.push(commands.registerCommand('glassbox.'+id,async()=>{
+      await revealLegacyCoach();
       const result=show(mode,window.activeTextEditor,id==='refresh'?'refresh':'explicit');
       await commands.executeCommand('glassbox.coach.focus');
       return result;

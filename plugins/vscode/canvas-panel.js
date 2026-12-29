@@ -1,5 +1,6 @@
 // VS Code Main Editor Area Infinite Canvas Panel + Side-by-Side Source Jumping (MIT)
-// Embeds the unified Glassbox V2 canvas inside ViewColumn.One and jumps/highlights
+// Embeds the unified Glassbox V2 canvas inside ViewColumn.One, connects through
+// the shared Local Hub (reused by Browser Canvas / MCP Agent / CLI), and jumps/highlights
 // real workspace source files in ViewColumn.Beside on click.
 
 import * as vscode from 'vscode';
@@ -7,10 +8,11 @@ import { randomBytes } from 'node:crypto';
 import { Worker } from 'node:worker_threads';
 import { join, resolve, relative } from 'node:path';
 import canvasHtml from './canvas-webview.html';
+import canvasBrowserHtml from './canvas-browser.html';
 
 export function createV2Client(extensionPath, root, onEvent) {
   const worker = new Worker(join(extensionPath, 'out', 'v2-worker.mjs'), {
-    workerData: { root },
+    workerData: { root, bundledCanvasHtml: canvasBrowserHtml },
   });
   const pending = new Map();
   let nextSeq = 0;
@@ -61,13 +63,27 @@ export function createV2Client(extensionPath, root, onEvent) {
   return { root, call, dispose };
 }
 
-export function createCanvasController(context, getRoot, onDiffUpdated) {
+export function createCanvasController(context, getRoot, onDiffUpdated, onStatusChange, onSendToChat) {
   let panel = null;
   let client = null;
   let ready = false;
+  let followEditor = false;
+  let lastEditorLocateKey = '';
+  let lastSurfaces = null;
+  let lastDiffCount = 0;
+  let cachedSnapshot = null;
   const queuedCommands = [];
   let flashDecoration = null;
   let flashTimer = null;
+
+  function emitStatus() {
+    onStatusChange?.({
+      open: Boolean(panel),
+      followEditor,
+      diffCount: lastDiffCount,
+      surfaces: lastSurfaces,
+    });
+  }
 
   function ensureClient() {
     const root = getRoot();
@@ -75,8 +91,28 @@ export function createCanvasController(context, getRoot, onDiffUpdated) {
     if (client && client.root === root) return client;
     client?.dispose();
     client = createV2Client(context.extensionPath, root, (eventName, data) => {
+      if (eventName === 'editor.open' && data?.file) {
+        void jumpToSource(data);
+        return;
+      }
+      if (eventName === 'surfaces.changed' && data) {
+        lastSurfaces = data;
+        emitStatus();
+      }
+      if (eventName === 'hub.ready' && data?.surfaces) {
+        lastSurfaces = data.surfaces;
+        emitStatus();
+      }
       panel?.webview.postMessage({ type: 'event', name: eventName, payload: data });
-      if (eventName === 'diff.updated') onDiffUpdated?.(data);
+      if (eventName === 'diff.updated') {
+        cachedSnapshot = null;
+        lastDiffCount = Array.isArray(data?.affectedFeatureIds) ? data.affectedFeatureIds.length : lastDiffCount;
+        emitStatus();
+        onDiffUpdated?.(data);
+      }
+      if (eventName === 'focus.updated' && data?.source === 'cli' && data?.featureId && !panel) {
+        open(data.featureId, data.nodeId);
+      }
     });
     return client;
   }
@@ -97,7 +133,7 @@ export function createCanvasController(context, getRoot, onDiffUpdated) {
 
     // Open real source side-by-side in ViewColumn.Beside without stealing the canvas tab
     const editor = await vscode.window.showTextDocument(doc, {
-      viewColumn: vscode.ViewColumn.Beside,
+      viewColumn: panel ? vscode.ViewColumn.Beside : vscode.ViewColumn.Active,
       preserveFocus: false,
       selection: range,
     });
@@ -126,7 +162,7 @@ export function createCanvasController(context, getRoot, onDiffUpdated) {
     }
   }
 
-  function open(initialFeatureId) {
+  function open(initialFeatureId, initialNodeId) {
     let engineClient;
     try {
       engineClient = ensureClient();
@@ -137,7 +173,7 @@ export function createCanvasController(context, getRoot, onDiffUpdated) {
 
     if (panel) {
       panel.reveal(vscode.ViewColumn.One, false);
-      if (initialFeatureId) postCommand('openFeature', { featureId: initialFeatureId });
+      if (initialFeatureId) postCommand('openFeature', { featureId: initialFeatureId, nodeId: initialNodeId });
       return;
     }
 
@@ -154,9 +190,11 @@ export function createCanvasController(context, getRoot, onDiffUpdated) {
     );
 
     const nonce = randomBytes(18).toString('hex');
-    const bootScript = initialFeatureId
-      ? `<script nonce="${nonce}">window.__GLASSBOX_INITIAL_FEATURE__=${JSON.stringify(initialFeatureId)};</script>`
-      : '';
+    const bootPayload = {
+      featureId: initialFeatureId || null,
+      nodeId: initialNodeId || null,
+    };
+    const bootScript = `<script nonce="${nonce}">window.__GLASSBOX_INITIAL_FEATURE__=${JSON.stringify(bootPayload.featureId)};window.__GLASSBOX_INITIAL_NODE__=${JSON.stringify(bootPayload.nodeId)};</script>`;
     panel.webview.html = canvasHtml
       .replaceAll('NONCE', nonce)
       .replace('<!-- GLASSBOX_BOOT -->', bootScript);
@@ -165,10 +203,16 @@ export function createCanvasController(context, getRoot, onDiffUpdated) {
       if (!msg || typeof msg !== 'object') return;
       if (msg.type === 'canvas.ready') {
         ready = true;
+        panel?.webview.postMessage({ type: 'command', name: 'followEditorState', payload: { enabled: followEditor } });
         while (queuedCommands.length) {
           const cmd = queuedCommands.shift();
           panel?.webview.postMessage({ type: 'command', name: cmd.name, payload: cmd.payload });
         }
+        emitStatus();
+        return;
+      }
+      if (msg.type === 'toggleFollowEditor') {
+        setFollowEditor(!followEditor);
         return;
       }
       if (msg.type === 'openLocation') {
@@ -177,6 +221,14 @@ export function createCanvasController(context, getRoot, onDiffUpdated) {
         } catch (err) {
           vscode.window.showWarningMessage('无法打开源码位置：' + (err?.message || err));
         }
+        return;
+      }
+      if (msg.type === 'surfaceMenu') {
+        await vscode.commands.executeCommand('glassbox.surfaceMenu');
+        return;
+      }
+      if (msg.type === 'sendToAgent') {
+        await onSendToChat?.(msg.payload);
         return;
       }
       if (msg.type === 'rpc.req') {
@@ -198,10 +250,38 @@ export function createCanvasController(context, getRoot, onDiffUpdated) {
       panel = null;
       ready = false;
       queuedCommands.length = 0;
+      emitStatus();
     });
 
-    // Keep reference live
     void engineClient;
+    emitStatus();
+  }
+
+  function setFollowEditor(enabled) {
+    followEditor = Boolean(enabled);
+    lastEditorLocateKey = '';
+    if (panel && ready) {
+      postCommand('followEditorState', { enabled: followEditor });
+    }
+    emitStatus();
+    return followEditor;
+  }
+
+  async function syncFromEditor(file, line) {
+    if (!panel || !ready || !followEditor || !file) return;
+    const key = `${file}:${Math.floor(line / 3)}`;
+    if (key === lastEditorLocateKey) return;
+    lastEditorLocateKey = key;
+    try {
+      const active = ensureClient();
+      const match = await active.call('locate', { file, line });
+      if (!match?.featureId || !panel || !ready) return;
+      postCommand('editorSync', {
+        featureId: match.featureId,
+        nodeId: match.nodeId,
+        label: match.featureName,
+      });
+    } catch {}
   }
 
   function stackFeature(featureId) {
@@ -213,12 +293,49 @@ export function createCanvasController(context, getRoot, onDiffUpdated) {
     postCommand('stackFeature', { featureId });
   }
 
-  async function getWorkspaceSnapshot() {
+  async function locateInCanvas(file, line) {
     const active = ensureClient();
-    return active.call('workspace');
+    const match = await active.call('locate', { file, line });
+    if (!match?.featureId) {
+      vscode.window.showInformationMessage(`未在功能树中匹配到 ${file}:${line}，已为你打开无界画布。`);
+      open();
+      return null;
+    }
+    await active.call('focus.set', {
+      featureId: match.featureId,
+      nodeId: match.nodeId,
+      location: { file, line },
+      label: match.featureName,
+      source: 'vscode',
+    }).catch(() => {});
+    open(match.featureId, match.nodeId);
+    return match;
+  }
+
+  async function getWorkspaceSnapshot({ allowCached = false } = {}) {
+    const active = ensureClient();
+    const snap = await active.call(allowCached ? 'workspace.cached' : 'workspace');
+    cachedSnapshot = snap;
+    lastDiffCount = (snap?.features || []).filter(f => Boolean(f.diff)).length;
+    if (snap?.surfaces) lastSurfaces = snap.surfaces;
+    emitStatus();
+    return snap;
+  }
+
+  function prewarm() {
+    try {
+      if (!getRoot()) return;
+      void getWorkspaceSnapshot({ allowCached: true }).catch(() => {});
+    } catch {}
+  }
+
+  async function getHubInfo() {
+    const active = ensureClient();
+    return active.call('hub.info');
   }
 
   function refresh() {
+    cachedSnapshot = null;
     if (panel && ready) postCommand('refreshWorkspace', {});
   }
 
@@ -228,7 +345,22 @@ export function createCanvasController(context, getRoot, onDiffUpdated) {
     panel?.dispose();
     client?.dispose();
     client = null;
+    cachedSnapshot = null;
   }
 
-  return { open, stackFeature, getWorkspaceSnapshot, refresh, dispose };
+  return {
+    open,
+    stackFeature,
+    locateInCanvas,
+    syncFromEditor,
+    setFollowEditor,
+    prewarm,
+    getCachedSnapshot: () => cachedSnapshot,
+    isOpen: () => Boolean(panel),
+    isFollowingEditor: () => followEditor,
+    getWorkspaceSnapshot,
+    getHubInfo,
+    refresh,
+    dispose,
+  };
 }

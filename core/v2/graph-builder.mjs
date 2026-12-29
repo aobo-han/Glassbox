@@ -251,5 +251,49 @@ export function createGraphBuilder(state,{options=()=>[],traces=new Map()}={}){
     const sharedCallSites=index?.sharedChanges(changed)||[];
     return {version,dirtyFiles:snapshot.dirtyFiles,affectedFeatures,sharedCallSites,suggestedExperiments};
   }
-  return {graph,expand,impact};
+
+  function locate(file,line=1){
+    if(typeof file!=='string'||!file.trim())return null;
+    const normalized=file.replaceAll('\\','/').replace(/^\.\//,'');
+    const targetLine=Number.isFinite(Number(line))&&Number(line)>0?Math.floor(Number(line)):1;
+    let bestId=null,bestScore=Infinity;
+    const matched=explorer.at(normalized,targetLine);
+    if(matched&&state.ids?.has(matched)){
+      bestId=state.ids.get(matched);
+      bestScore=0;
+    }
+    if(!bestId){
+      for(const [id,f] of features){
+        for(const item of items(f)){
+          if(item.file!==normalized)continue;
+          const start=item.start??item.focus??item.line??1;
+          const end=item.end??start;
+          const dist=targetLine>=start&&targetLine<=end?0:Math.min(Math.abs(targetLine-start),Math.abs(targetLine-end))+1;
+          if(dist<bestScore){
+            bestScore=dist;
+            bestId=id;
+          }
+        }
+      }
+    }
+    if(!bestId)return null;
+    const g=graph(bestId);
+    let bestNode=g.nodes[0],nodeDist=Infinity;
+    for(const n of g.nodes){
+      if(n.location?.file!==normalized)continue;
+      const d=Math.abs((n.location.line||1)-targetLine);
+      if(d<nodeDist){
+        nodeDist=d;
+        bestNode=n;
+      }
+    }
+    return {
+      featureId:bestId,
+      featureName:features.get(bestId)?.name||bestId,
+      nodeId:bestNode?.id,
+      location:{file:normalized,line:targetLine}
+    };
+  }
+
+  return {graph,expand,impact,locate};
 }

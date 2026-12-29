@@ -44,6 +44,8 @@ const app = {
   minimapOpen: false,
   gridIndex: 0,
   attachedUrl: null,
+  hubInfo: null,
+  surfaces: null,
   paletteIndex: 0,
   paletteItems: [],
 };
@@ -53,6 +55,7 @@ let bridge;
 let history;
 let toastTimer = 0;
 let citeTimer = 0;
+let loadSeq = 0;
 
 function toast(text, ms = 2200) {
   const el = $('toast');
@@ -133,18 +136,24 @@ function applyAccent(name) {
 }
 
 function initTheme() {
-  let saved = 'dark';
+  const isVsCodeHost = typeof window.acquireVsCodeApi === 'function';
+  let saved = isVsCodeHost ? 'system' : 'dark';
   let savedAccent = 'emerald';
   try {
-    saved = localStorage.getItem(THEME_KEY) || 'dark';
+    saved = isVsCodeHost ? 'system' : (localStorage.getItem(THEME_KEY) || 'dark');
     savedAccent = localStorage.getItem(ACCENT_KEY) || 'emerald';
   } catch {}
   commitTheme(saved);
   applyAccent(savedAccent);
 
+  if (isVsCodeHost && typeof MutationObserver !== 'undefined') {
+    const observer = new MutationObserver(() => commitTheme('system'));
+    observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  }
+
   systemMedia.addEventListener('change', () => {
-    let current = 'dark';
-    try { current = localStorage.getItem(THEME_KEY) || 'dark'; } catch {}
+    let current = isVsCodeHost ? 'system' : 'dark';
+    try { current = isVsCodeHost ? 'system' : (localStorage.getItem(THEME_KEY) || 'dark'); } catch {}
     if (current === 'system') commitTheme('system');
   });
   for (const btn of document.querySelectorAll('[data-theme-choice]')) {
@@ -293,6 +302,32 @@ function renderSidebar() {
     : bridge.getMode() === 'vscode'
       ? 'VS Code 原生工作区'
       : '已连接本机 V2 引擎';
+  renderHubStatus();
+}
+
+function renderHubStatus() {
+  const dot = $('hubDot');
+  const label = $('hubLabel');
+  const statusEl = $('hubPopStatus');
+  if (!dot || !label) return;
+  const mode = bridge?.getMode();
+  const s = app.surfaces || app.workspace?.surfaces || app.hubInfo?.surfaces || null;
+  if (mode === 'fallback') {
+    dot.classList.remove('connected');
+    label.textContent = '演示模式';
+    if (statusEl) statusEl.textContent = '本地演示数据';
+    return;
+  }
+  dot.classList.add('connected');
+  const active = [];
+  if (s?.vscode) active.push('VS Code');
+  if (s?.canvas) active.push('浏览器');
+  if (s?.mcp) active.push('Agent');
+  if (s?.cli) active.push('CLI');
+  label.textContent = active.length > 1 ? `Hub · ${active.length} 端同步` : '联动';
+  if (statusEl) {
+    statusEl.textContent = active.length ? active.join(' · ') : (app.hubInfo?.origin?.replace(/^http:\/\//, '') || 'Hub 运行中');
+  }
 }
 
 /* ==================== PERSISTENCE HELPERS ==================== */
@@ -355,8 +390,10 @@ function updateSelectionBar() {
 
     const copyBtn = document.createElement('button');
     copyBtn.type = 'button';
-    copyBtn.textContent = '复制给 Agent';
-    copyBtn.title = '复制该节点位置与证据摘要，直接发给 AI 助手';
+    copyBtn.textContent = bridge.getMode() === 'vscode' ? '发给 AI 对话' : '复制给 Agent';
+    copyBtn.title = bridge.getMode() === 'vscode'
+      ? '直接把该节点证据与行号发送到 IDE AI 对话'
+      : '复制该节点位置与证据摘要，直接发给 AI 助手';
     copyBtn.addEventListener('click', () => copyEvidenceForAgent(selected));
     bar.append(copyBtn);
   } else {
@@ -382,7 +419,7 @@ function updateSelectionBar() {
     const copyBtn = document.createElement('button');
     copyBtn.type = 'button';
     copyBtn.className = 'is-accent';
-    copyBtn.textContent = '复制证据给 Agent';
+    copyBtn.textContent = bridge.getMode() === 'vscode' ? '发给 AI 对话' : '复制证据给 Agent';
     copyBtn.addEventListener('click', () => copyEvidenceForAgent(selected));
     bar.append(copyBtn);
   }
@@ -416,7 +453,12 @@ function copyEvidenceForAgent(nodes) {
       lines.push(`- ${n.title} [${n.tier || 'static'}] ${loc}`);
     }
   }
-  navigator.clipboard?.writeText(lines.join('\n')).catch(() => {});
+  const text = lines.join('\n');
+  if (bridge.sendToAgent(text, nodes[0]?.title || '画布证据')) {
+    toast(`已将 ${nodes.length} 张卡片证据发往 IDE AI 对话`);
+    return;
+  }
+  navigator.clipboard?.writeText(text).catch(() => {});
   toast(`已复制 ${nodes.length} 张卡片证据，可直接粘贴给 Agent`);
 }
 
@@ -850,17 +892,24 @@ async function handleExperimentAction(branchId, runSpec) {
   }
 }
 
-function jumpToSource(location, fallbackSproutNodeId = null) {
+async function jumpToSource(location, fallbackSproutNodeId = null) {
   if (!location) return;
-  const handled = bridge.openInEditor(location);
-  if (handled) return;
+  const res = await bridge.openInEditor(location);
+  if (res?.handled) {
+    if (res.via === 'hub-vscode') {
+      toast(`已在连接的 VS Code 中定位 ${location.file}:${location.line}`);
+    } else if (res.via === 'vscode-uri') {
+      toast(`正在用 VS Code 打开 ${location.file}:${location.line}`);
+    }
+    return;
+  }
   if (fallbackSproutNodeId) {
     void toggleSprout(fallbackSproutNodeId, 'source');
     return;
   }
   const loc = `${location.file}:${location.line}`;
   navigator.clipboard?.writeText(loc).catch(() => {});
-  toast(`已复制定位 ${loc}（在 VS Code 扩展中点击可直接分屏跳转）`);
+  toast(`已复制定位 ${loc}`);
 }
 
 /* ==================== MULTI-CARD GROUP DRAG, RESIZE & MARQUEE SELECTION ==================== */
@@ -1102,14 +1151,33 @@ function restoreSavedNotes(featureId) {
   }
 }
 
-async function loadFeature(featureId, { instant = false } = {}) {
+async function loadFeature(featureId, { instant = false, focusNodeId = null, broadcast = true } = {}) {
+  const seq = ++loadSeq;
+  const line = $('loadingLine');
+  const layer = $('nodeLayer');
+  const hadNodes = app.nodes.size > 0;
+  if (hadNodes) {
+    line?.classList.add('is-active');
+    layer?.classList.add('is-loading');
+  }
+
+  let graph;
+  try {
+    graph = await bridge.getFeatureGraph(featureId);
+  } finally {
+    if (seq === loadSeq) {
+      line?.classList.remove('is-active');
+      layer?.classList.remove('is-loading');
+    }
+  }
+  if (seq !== loadSeq) return;
+
   app.featureId = featureId;
   app.loadedFeatures = new Set([featureId]);
   app.selectedIds.clear();
   app.nodes.clear();
   history.clear();
 
-  const graph = await bridge.getFeatureGraph(featureId);
   app.graph = graph;
   app.edges = [...(graph.edges || [])];
 
@@ -1119,12 +1187,39 @@ async function loadFeature(featureId, { instant = false } = {}) {
   renderSidebar();
   renderCanvas();
 
+  // Gentle staggered entrance on fresh spine cards (instant if reduced motion or initial boot)
+  if (!instant && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    let idx = 0;
+    for (const el of $('nodeLayer').children) {
+      const n = app.nodes.get(el.dataset.nodeId);
+      if (n && !n.isBranch && !n.isNote) {
+        el.style.animationDelay = `${Math.min(idx * 24, 120)}ms`;
+        el.classList.add('is-arriving');
+        idx++;
+      }
+    }
+  }
+
   const meta = app.workspace?.features.find(f => f.id === featureId);
   $('summaryFeature').textContent = meta?.name || featureId;
   $('summaryText').textContent = graph.summary || '';
   $('summaryBar').hidden = false;
 
-  viewport.fitView(fitPadding(), instant, false);
+  if (focusNodeId && app.nodes.has(focusNodeId)) {
+    focusNodeById(focusNodeId, { cite: true });
+  } else {
+    viewport.fitView(fitPadding(), instant, false);
+  }
+
+  if (broadcast) {
+    const primary = (focusNodeId && app.nodes.get(focusNodeId)) || graph.nodes?.[0];
+    void bridge.setFocus({
+      featureId,
+      nodeId: primary?.id,
+      location: primary?.location || meta?.entry,
+      label: meta?.name || primary?.title,
+    });
+  }
 }
 
 // Overlay a second feature onto the SAME infinite canvas & auto-link shared code sites
@@ -1216,7 +1311,11 @@ function cycleGridStyle() {
 function setMinimapOpen(open) {
   app.minimapOpen = open;
   $('minimapWrap').hidden = !open;
-  $('toggleMinimap').setAttribute('aria-pressed', String(open));
+  const btn = $('toggleMinimap');
+  if (btn) {
+    btn.setAttribute('aria-pressed', String(open));
+    btn.textContent = open ? '开启' : '关闭';
+  }
   if (open) viewport.schedule();
 }
 
@@ -1224,57 +1323,180 @@ function setMinimapOpen(open) {
 
 function buildPaletteEntries(query) {
   const q = query.trim().toLowerCase();
-  const items = [];
+  const matches = (title, meta) => !q || `${title} ${meta}`.toLowerCase().includes(q);
+  const groups = [];
+
+  const features = [];
   for (const f of app.workspace?.features || []) {
-    items.push({
-      title: f.name,
-      meta: f.diff ? `最近变动 · ${f.entry?.file || ''}` : (f.entry?.file || ''),
-      run: () => loadFeature(f.id),
-    });
+    const meta = f.diff ? `最近变动 · ${f.entry?.file || ''}` : (f.entry?.file || '');
+    if (matches(f.name, meta)) {
+      features.push({
+        group: '功能入口',
+        title: f.name,
+        meta,
+        run: () => loadFeature(f.id),
+        stack: () => stackFeature(f.id),
+      });
+    }
   }
+  if (features.length) groups.push({ label: '功能入口（Shift+Enter 叠放对比）', items: features });
+
+  const nodes = [];
   for (const n of app.nodes.values()) {
     if (n.isBranch) continue;
-    items.push({
-      title: `聚焦节点：${n.title}`,
-      meta: n.subtitle || '',
-      run: () => focusNodeById(n.id, { cite: true }),
-    });
+    const title = n.title;
+    const meta = n.subtitle || '';
+    if (matches(title, meta)) {
+      nodes.push({
+        group: '当前画布节点',
+        title,
+        meta,
+        run: () => focusNodeById(n.id, { cite: true }),
+      });
+    }
   }
-  items.push(
-    { title: '新建工程批注（MCP 可读）', meta: 'N', run: () => addNoteCard() },
+  if (nodes.length) groups.push({ label: '当前画布节点', items: nodes });
+
+  const actions = [
+    { title: '在 VS Code 中打开当前位置', meta: 'O', run: () => openActiveLocationInVSCode() },
+    { title: '复制当前焦点与批注给 Agent', meta: 'C', run: () => copyActiveContextForAgent() },
+    { title: '复制 Agent (MCP) 接入配置', meta: 'MCP', run: () => copyMcpSetupSnippet() },
+    { title: '新建工程批注（MCP 可读）', meta: 'N', run: () => addNoteCard(app.nodes.get(primarySelectedId())) },
     { title: '居中适配画布', meta: '0', run: () => viewport.fitView(fitPadding(), false, true) },
     { title: '整理节点布局', meta: 'L', run: tidyLayout },
-    { title: '切换功能目录抽屉', meta: 'B', run: () => setDrawerOpen(!app.drawerOpen) },
+    { title: '键盘快捷键速查', meta: '?', run: () => toggleShortcutsSheet(true) },
+    ...(bridge.getMode() === 'vscode'
+      ? [{ title: '切换画布跟随代码光标', meta: 'IDE', run: () => bridge.toggleFollowEditor() }]
+      : [{ title: '切换功能目录抽屉', meta: 'B', run: () => setDrawerOpen(!app.drawerOpen) }]),
     { title: '切换画布底纹（点阵 / 细格 / 极简）', meta: 'Grid', run: cycleGridStyle },
     { title: '显示 / 隐藏缩略图', meta: 'M', run: () => setMinimapOpen(!app.minimapOpen) },
     { title: '附着到本地运行页面', meta: 'Attach', run: () => openAttachDialog() },
-    { title: '切换深色外观', meta: 'Dark', run: () => applyTheme('dark') },
-    { title: '切换浅色外观', meta: 'Light', run: () => applyTheme('light') }
-  );
-  return q ? items.filter(it => `${it.title} ${it.meta}`.toLowerCase().includes(q)) : items;
+    ...(bridge.getMode() !== 'vscode'
+      ? [
+        { title: '切换深色外观', meta: 'Dark', run: () => applyTheme('dark') },
+        { title: '切换浅色外观', meta: 'Light', run: () => applyTheme('light') },
+      ]
+      : []),
+  ].filter(it => matches(it.title, it.meta));
+  if (actions.length) groups.push({ label: '操作与跨端联动', items: actions });
+
+  return groups;
 }
 
 function renderPalette() {
-  app.paletteItems = buildPaletteEntries($('paletteInput').value);
-  app.paletteIndex = Math.min(app.paletteIndex, Math.max(0, app.paletteItems.length - 1));
+  const groups = buildPaletteEntries($('paletteInput').value);
+  const flat = groups.flatMap(g => g.items);
+  app.paletteItems = flat;
+  app.paletteIndex = Math.min(app.paletteIndex, Math.max(0, flat.length - 1));
   const ul = $('paletteList');
   ul.replaceChildren();
-  app.paletteItems.forEach((it, idx) => {
-    const li = document.createElement('li');
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'palette-item';
-    btn.setAttribute('aria-selected', String(idx === app.paletteIndex));
-    btn.innerHTML = `<span class="palette-item-title"></span><span class="palette-item-meta"></span>`;
-    btn.firstChild.textContent = it.title;
-    btn.lastChild.textContent = it.meta;
-    btn.addEventListener('click', () => {
-      $('paletteDialog').close();
-      it.run();
-    });
-    li.append(btn);
-    ul.append(li);
-  });
+  let flatIdx = 0;
+  for (const g of groups) {
+    const head = document.createElement('li');
+    head.className = 'palette-group';
+    head.setAttribute('role', 'presentation');
+    head.textContent = g.label;
+    ul.append(head);
+    for (const it of g.items) {
+      const idx = flatIdx++;
+      const li = document.createElement('li');
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'palette-item';
+      btn.setAttribute('aria-selected', String(idx === app.paletteIndex));
+      btn.innerHTML = `<span class="palette-item-title"></span><span class="palette-item-meta"></span>`;
+      btn.firstChild.textContent = it.title;
+      btn.lastChild.textContent = it.meta;
+      btn.addEventListener('click', e => {
+        $('paletteDialog').close();
+        if (e.shiftKey && it.stack) it.stack();
+        else it.run();
+      });
+      li.append(btn);
+      ul.append(li);
+      if (idx === app.paletteIndex) {
+        queueMicrotask(() => btn.scrollIntoView({ block: 'nearest' }));
+      }
+    }
+  }
+  if (!flat.length) {
+    const empty = document.createElement('li');
+    empty.className = 'palette-group';
+    empty.style.padding = '18px 12px';
+    empty.textContent = '没有匹配的功能、节点或操作';
+    ul.append(empty);
+  }
+}
+
+function toggleShortcutsSheet(force) {
+  const sheet = $('shortcutsSheet');
+  if (!sheet) return;
+  const next = typeof force === 'boolean' ? force : sheet.hidden;
+  sheet.hidden = !next;
+}
+
+/* ==================== SPATIAL KEYBOARD NAVIGATION (DEVELOPER FLOW) ==================== */
+
+function ensureNodeInView(node) {
+  if (!node) return;
+  const s = viewport.state;
+  const rect = $('stage').getBoundingClientRect();
+  const sx1 = node.x * s.zoom + s.x;
+  const sy1 = node.y * s.zoom + s.y;
+  const sx2 = (node.x + node.w) * s.zoom + s.x;
+  const sy2 = (node.y + node.h) * s.zoom + s.y;
+  const padX = 76, padTop = 82, padBottom = 96;
+  const comfortable = sx1 >= padX && sx2 <= rect.width - padX && sy1 >= padTop && sy2 <= rect.height - padBottom;
+  if (!comfortable) {
+    viewport.focusBox(node, app.drawerOpen && app.drawerPinned ? 300 : 0);
+  }
+}
+
+function navigateSpatial(dx, dy) {
+  const all = [...app.nodes.values()];
+  if (!all.length) return;
+  const cur = app.nodes.get(primarySelectedId());
+  if (!cur) {
+    const first = all.find(n => !n.isBranch && !n.isNote) || all[0];
+    selectNode(first.id);
+    ensureNodeInView(first);
+    return;
+  }
+  const cx = cur.x + cur.w / 2;
+  const cy = cur.y + cur.h / 2;
+  let best = null;
+  let bestScore = Infinity;
+  for (const n of all) {
+    if (n.id === cur.id) continue;
+    const vx = (n.x + n.w / 2) - cx;
+    const vy = (n.y + n.h / 2) - cy;
+    const proj = vx * dx + vy * dy;
+    if (proj <= 12) continue;
+    const perp = Math.abs(vx * dy - vy * dx);
+    // Favor cards clearly aligned along the travel axis
+    if (perp > proj * 2.2 + 120) continue;
+    const score = proj + perp * 2.4;
+    if (score < bestScore) {
+      bestScore = score;
+      best = n;
+    }
+  }
+  if (best) {
+    selectNode(best.id);
+    ensureNodeInView(best);
+  }
+}
+
+function cycleSpineSelection(dir) {
+  const spine = [...app.nodes.values()]
+    .filter(n => !n.isBranch && !n.isNote)
+    .sort((a, b) => (a.x - b.x) || (a.y - b.y));
+  if (!spine.length) return;
+  const curId = primarySelectedId();
+  const idx = spine.findIndex(n => n.id === curId);
+  const next = spine[(idx + dir + spine.length) % spine.length];
+  selectNode(next.id);
+  ensureNodeInView(next);
 }
 
 function openPalette() {
@@ -1286,11 +1508,104 @@ function openPalette() {
   $('paletteInput').focus();
 }
 
+async function connectToUrl(url) {
+  if (!url) return;
+  try {
+    const res = await bridge.attach(url);
+    app.attachedUrl = res.targetUrl || url;
+    $('attachDialog').close();
+    renderSidebar();
+    toast(res.simulated ? `已就绪（演示模式）：${app.attachedUrl}` : `已附着到 ${app.attachedUrl}`);
+  } catch (err) {
+    toast(`连接失败：${err.message}`);
+  }
+}
+
 function openAttachDialog() {
   $('attachDisconnect').hidden = !app.attachedUrl;
   if (app.attachedUrl) $('attachUrl').value = app.attachedUrl;
+  const wrap = $('detectedServersWrap');
+  const list = $('detectedServersList');
+  if (wrap && list) {
+    wrap.hidden = true;
+    list.replaceChildren();
+    bridge.listDevServers().then(servers => {
+      if (!servers.length || !$('attachDialog').open) return;
+      list.replaceChildren();
+      for (const s of servers) {
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'server-chip';
+        chip.title = `点击直接附着到 ${s.url}`;
+        chip.innerHTML = '<span class="dot-live" aria-hidden="true"></span><span></span>';
+        chip.lastChild.textContent = s.label || s.url;
+        chip.addEventListener('click', () => {
+          $('attachUrl').value = s.url;
+          void connectToUrl(s.url);
+        });
+        list.append(chip);
+      }
+      wrap.hidden = false;
+    }).catch(() => {});
+  }
   $('attachDialog').showModal();
   $('attachUrl').focus();
+}
+
+function closeHubPopover() {
+  const pop = $('hubPopover');
+  if (pop) pop.hidden = true;
+  $('hubBtn')?.setAttribute('aria-expanded', 'false');
+}
+
+async function openActiveLocationInVSCode() {
+  closeHubPopover();
+  const sel = app.nodes.get(primarySelectedId());
+  const firstSpine = [...app.nodes.values()].find(n => !n.isBranch && !n.isNote && n.location);
+  const meta = app.workspace?.features.find(f => f.id === app.featureId);
+  const loc = sel?.location || firstSpine?.location || meta?.entry;
+  if (!loc) {
+    toast('当前画布暂无可跳转的源码位置');
+    return;
+  }
+  await jumpToSource(loc);
+}
+
+function copyActiveContextForAgent() {
+  closeHubPopover();
+  const selected = [...app.selectedIds].map(id => app.nodes.get(id)).filter(Boolean);
+  const notes = [...app.nodes.values()].filter(n => n.isNote);
+  const list = selected.length ? [...selected, ...notes.filter(n => !selected.includes(n))] : [...app.nodes.values()].filter(n => !n.isBranch);
+  if (!list.length) {
+    toast('当前画布没有可复制的证据卡片');
+    return;
+  }
+  copyEvidenceForAgent(list);
+}
+
+async function copyMcpSetupSnippet() {
+  closeHubPopover();
+  const info = app.hubInfo || await bridge.getHubInfo();
+  const rootPath = info?.root || '.';
+  const snippet = JSON.stringify({
+    mcpServers: {
+      glassbox: {
+        command: 'glassbox',
+        args: ['mcp', rootPath],
+      },
+    },
+  }, null, 2);
+  await navigator.clipboard?.writeText(snippet).catch(() => {});
+  toast('已复制 Agent (MCP) 配置，接入后将共享当前 Hub 与批注');
+}
+
+async function copyCliCommand() {
+  closeHubPopover();
+  const info = app.hubInfo || await bridge.getHubInfo();
+  const rootPath = info?.root ? `"${info.root}"` : '.';
+  const cmd = `glassbox explore ${rootPath}`;
+  await navigator.clipboard?.writeText(cmd).catch(() => {});
+  toast('已复制 CLI 探索命令（终端按 g 可随时同步回画布）');
 }
 
 /* ==================== TOOLS & KEYBOARD SHORTCUTS ==================== */
@@ -1310,6 +1625,38 @@ function bindEvents() {
   $('toggleDiffDrawer').addEventListener('click', () => {
     if (app.drawerOpen && app.filter === 'diff') setDrawerOpen(false);
     else setDrawerOpen(true, 'diff');
+  });
+  $('hubBtn')?.addEventListener('click', async e => {
+    e.stopPropagation();
+    if (bridge.openSurfaceMenu()) return;
+    const pop = $('hubPopover');
+    if (!pop) return;
+    const nextOpen = pop.hidden;
+    pop.hidden = !nextOpen;
+    $('hubBtn').setAttribute('aria-expanded', String(nextOpen));
+    if (nextOpen) {
+      app.hubInfo = await bridge.getHubInfo();
+      if (app.hubInfo?.surfaces) app.surfaces = app.hubInfo.surfaces;
+      renderHubStatus();
+    }
+  });
+  $('hubOpenVSCode')?.addEventListener('click', () => { void openActiveLocationInVSCode(); });
+  $('hubCopyAgent')?.addEventListener('click', () => copyActiveContextForAgent());
+  $('hubCopyMcp')?.addEventListener('click', () => { void copyMcpSetupSnippet(); });
+  $('hubCopyCli')?.addEventListener('click', () => { void copyCliCommand(); });
+  $('followEditorBtn')?.addEventListener('click', () => { bridge.toggleFollowEditor(); });
+  $('shortcutsBtn')?.addEventListener('click', e => {
+    e.stopPropagation();
+    toggleShortcutsSheet();
+  });
+  $('shortcutsClose')?.addEventListener('click', () => toggleShortcutsSheet(false));
+  document.addEventListener('click', e => {
+    if ($('hubPopover') && !$('hubPopover').hidden && !e.target.closest('#hubPopover, #hubBtn')) {
+      closeHubPopover();
+    }
+    if ($('shortcutsSheet') && !$('shortcutsSheet').hidden && !e.target.closest('#shortcutsSheet, #shortcutsBtn')) {
+      toggleShortcutsSheet(false);
+    }
   });
   $('collapseSidebar').addEventListener('click', () => setDrawerOpen(false));
   $('pinDrawer').addEventListener('change', e => { app.drawerPinned = e.target.checked; });
@@ -1406,8 +1753,10 @@ function bindEvents() {
       renderPalette();
     } else if (e.key === 'Enter' && app.paletteItems[app.paletteIndex]) {
       e.preventDefault();
+      const item = app.paletteItems[app.paletteIndex];
       $('paletteDialog').close();
-      app.paletteItems[app.paletteIndex].run();
+      if (e.shiftKey && item.stack) item.stack();
+      else item.run();
     }
   });
   $('paletteDialog').addEventListener('click', e => {
@@ -1424,15 +1773,7 @@ function bindEvents() {
     e.preventDefault();
     const url = $('attachUrl').value.trim();
     if (!url) return;
-    try {
-      const res = await bridge.attach(url);
-      app.attachedUrl = res.targetUrl || url;
-      $('attachDialog').close();
-      renderSidebar();
-      toast(res.simulated ? `已就绪（待后端附着接入）：${app.attachedUrl}` : `已附着到 ${app.attachedUrl}`);
-    } catch (err) {
-      toast(`连接失败：${err.message}`);
-    }
+    await connectToUrl(url);
   });
   $('attachDisconnect').addEventListener('click', async () => {
     await bridge.disconnectAttach().catch(() => {});
@@ -1509,20 +1850,75 @@ function bindEvents() {
       return;
     }
 
+    if (e.key === '?') {
+      e.preventDefault();
+      toggleShortcutsSheet();
+      return;
+    }
+    if (e.key === 'Tab' && !$('paletteDialog').open && !$('attachDialog').open) {
+      e.preventDefault();
+      cycleSpineSelection(e.shiftKey ? -1 : 1);
+      return;
+    }
+    if (!e.altKey && !mod && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+      e.preventDefault();
+      const vec = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+      navigateSpatial(vec[0], vec[1]);
+      return;
+    }
+    if (e.key === 'Enter' && !$('paletteDialog').open && !$('attachDialog').open) {
+      const sel = app.nodes.get(primarySelectedId());
+      if (sel) {
+        e.preventDefault();
+        if (sel.isNote) {
+          $('nodeLayer').querySelector(`[data-node-id="${CSS.escape(sel.id)}"] textarea`)?.focus();
+        } else if (!sel.isBranch && sel.expandables?.length) {
+          const kind = sel.expandables.includes('diff') ? 'diff' : (sel.expandables.includes('source') ? 'source' : sel.expandables[0]);
+          void toggleSprout(sel.id, kind);
+        }
+      }
+      return;
+    }
+    if ((e.key === 'Backspace' || e.key === 'Delete') && !mod) {
+      const sel = app.nodes.get(primarySelectedId());
+      if (sel?.isBranch) {
+        e.preventDefault();
+        closeBranch(sel.id);
+        return;
+      }
+      if (sel?.isNote) {
+        e.preventDefault();
+        deleteNoteCard(sel.id);
+        return;
+      }
+    }
+
     const k = e.key.toLowerCase();
     if (k === 'v') setTool('select');
     else if (k === 'r') setTool('marquee');
     else if (k === 'h') setTool('hand');
     else if (k === 'n') addNoteCard(app.nodes.get(primarySelectedId()));
-    else if (k === 'b') setDrawerOpen(!app.drawerOpen);
+    else if (k === 'o') void openActiveLocationInVSCode();
+    else if (k === 'c' && !mod) copyActiveContextForAgent();
+    else if (k === 'f') {
+      const id = primarySelectedId();
+      if (id) focusNodeById(id, { cite: true });
+    }
+    else if (k === 'b' && bridge.getMode() !== 'vscode') setDrawerOpen(!app.drawerOpen);
     else if (k === 'm') setMinimapOpen(!app.minimapOpen);
     else if (k === 'l') tidyLayout();
     else if (k === '0') viewport.fitView(fitPadding(), false, true);
     else if (k === '1') $('zoomReset').click();
     else if (e.key === '=' || e.key === '+') viewport.zoomByStep(1);
     else if (e.key === '-') viewport.zoomByStep(-1);
-    else if (e.key === 'escape') {
-      if (app.drawerOpen && !app.drawerPinned) setDrawerOpen(false);
+    else if (k === 'escape') {
+      if ($('shortcutsSheet') && !$('shortcutsSheet').hidden) toggleShortcutsSheet(false);
+      else if ($('accentPopover') && !$('accentPopover').hidden) {
+        $('accentPopover').hidden = true;
+        $('accentBtn')?.setAttribute('aria-expanded', 'false');
+      }
+      else if ($('hubPopover') && !$('hubPopover').hidden) closeHubPopover();
+      else if (app.drawerOpen && !app.drawerPinned) setDrawerOpen(false);
       else selectNode(null);
     }
   });
@@ -1592,8 +1988,42 @@ async function init() {
     } else if (eventName === 'attach.changed') {
       app.attachedUrl = payload.connected ? payload.targetUrl : null;
       renderSidebar();
+    } else if (eventName === 'surfaces.changed' && payload) {
+      app.surfaces = payload;
+      renderHubStatus();
+    } else if (eventName === 'hub.ready' && payload) {
+      app.hubInfo = payload;
+      if (payload.surfaces) app.surfaces = payload.surfaces;
+      renderHubStatus();
+    } else if (eventName === 'focus.updated' && payload?.featureId) {
+      const selfSource = bridge.getMode() === 'vscode' ? 'vscode' : 'canvas';
+      if (payload.source === selfSource) return;
+      const sourceLabel = { mcp: 'Agent', cli: 'CLI', vscode: 'VS Code', canvas: '画布' }[payload.source] || payload.source;
+      if (app.featureId && app.featureId !== payload.featureId) {
+        const curName = app.workspace?.features.find(f => f.id === app.featureId)?.name || '原功能';
+        setReturnPoint(curName);
+      }
+      if (payload.featureId !== app.featureId) {
+        void loadFeature(payload.featureId, { focusNodeId: payload.nodeId || null, broadcast: false });
+      } else if (payload.nodeId && app.nodes.has(payload.nodeId)) {
+        focusNodeById(payload.nodeId, { cite: true });
+      }
+      toast(`已同步来自 ${sourceLabel} 的焦点：${payload.label || payload.featureId}`);
     } else if (eventName === 'command.openFeature' && payload?.featureId) {
-      loadFeature(payload.featureId);
+      void loadFeature(payload.featureId, { focusNodeId: payload.nodeId || null });
+    } else if (eventName === 'command.followEditorState') {
+      const enabled = Boolean(payload?.enabled);
+      $('followEditorBtn')?.setAttribute('aria-pressed', String(enabled));
+    } else if (eventName === 'command.editorSync' && payload?.featureId) {
+      if (payload.featureId === app.featureId) {
+        if (payload.nodeId && app.nodes.has(payload.nodeId)) {
+          selectNode(payload.nodeId);
+          pulseCite(payload.nodeId);
+          ensureNodeInView(app.nodes.get(payload.nodeId));
+        }
+      } else {
+        void loadFeature(payload.featureId, { focusNodeId: payload.nodeId || null, broadcast: false });
+      }
     } else if (eventName === 'command.stackFeature' && payload?.featureId) {
       stackFeature(payload.featureId);
     } else if (eventName === 'command.refreshWorkspace') {
@@ -1604,18 +2034,29 @@ async function init() {
     }
   });
 
+  document.documentElement.dataset.host = bridge.getMode();
   bindEvents();
   bridge.notifyReady();
 
-  app.workspace = await bridge.getWorkspace();
+  app.workspace = await bridge.getWorkspace({ preferCached: true });
   app.attachedUrl = app.workspace.attachStatus?.connected ? app.workspace.attachStatus.targetUrl : null;
+  if (app.workspace.surfaces) app.surfaces = app.workspace.surfaces;
   renderSidebar();
+  bridge.getHubInfo().then(info => {
+    if (!info) return;
+    app.hubInfo = info;
+    if (info.surfaces) app.surfaces = info.surfaces;
+    renderHubStatus();
+  }).catch(() => {});
 
-  const urlFeature = new URLSearchParams(location.search).get('feature') || window.__GLASSBOX_INITIAL_FEATURE__;
+  const urlFeature = new URLSearchParams(location.search).get('feature')
+    || window.__GLASSBOX_INITIAL_FEATURE__
+    || app.workspace.focus?.featureId;
+  const initialNode = window.__GLASSBOX_INITIAL_NODE__ || (urlFeature === app.workspace.focus?.featureId ? app.workspace.focus?.nodeId : null);
   const first = app.workspace.features.find(f => f.id === urlFeature)
     || app.workspace.features.find(f => Boolean(f.diff))
     || app.workspace.features[0];
-  if (first) await loadFeature(first.id, { instant: true });
+  if (first) await loadFeature(first.id, { instant: true, focusNodeId: initialNode, broadcast: false });
 }
 
 init();

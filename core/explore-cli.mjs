@@ -6,6 +6,7 @@ import {readWorkspace} from './workspace.mjs';
 import {createExplorer} from './explorer.mjs';
 import {verifyProject,verificationPlan,saveExploration,listExplorations,loadExploration,forgetExploration} from './explore-actions.mjs';
 import {flowPlan,createFlow} from './observe-flow.mjs';
+import {createHubClient,discoverHub,ensureDetachedHub,openFileInVSCode,openUrlInBrowser} from './v2/hub.mjs';
 
 const pageSize=8;
 const at=({file,line})=>file+':'+line;
@@ -24,6 +25,7 @@ const help=[
   'w 另存一条记录；l 查看历史，l 关键词 筛选，l @2 看与第 2 条相关的探索。',
   'r 继续最新一条，r 2 打开列表第 2 条。旧版记录不会自动执行，核对后按 v 复验。',
   'd 2 删除列表第 2 条，d 删除最新一条，d all 清空本工程记录；删除前需确认。',
+  'g 在无界画布中打开当前焦点（自动复用 VS Code / Agent 共享 Hub）；c 在 VS Code 中打开当前代码行。',
   'u 重新读取改动后的源码，? 查看帮助，q 退出。也可输入对应的中文指令。'
 ];
 
@@ -334,7 +336,7 @@ export async function exploreCommand(input='.'){
       view.result&&!view.showingResult?'e 结果':browser?'v 观察实际运行':'v 验证',
       trial?(trial.kind==='reload'?'x 刷新对照':'x 边界实验'):'',
       view.result?.others?.length?(['browser','flow'].includes(view.result.kind)?'o 其他执行位置':'o 其他用例'):'',view.result?.threads?.length?'t 线程':'',
-      view.file||view.result||view.question?'w 保存':'r 继续','l 历史','? 帮助','q 退出'];
+      view.file||view.result||view.question?'w 保存':'r 继续','l 历史','g 画布',view.file?'c VS Code':'','? 帮助','q 退出'];
     print(keys.filter(Boolean).join('  '));
   }
   function start(){
@@ -344,7 +346,7 @@ export async function exploreCommand(input='.'){
     view=undefined;
     plan=flowPlan(root,ex);
     print('Glassbox · '+ex.project.name+'   本机源码快照，修改后按 u 刷新。',
-      '可以直接描述现象，例如「为什么重开后进度变了？」。确认验证后才会运行项目。');
+      '可以直接描述现象，例如「为什么重开后进度变了？」。按 g 推到无界画布，按 c 跳到 VS Code。');
     if(ex.features.some(f=>f.action&&verificationPlan(ex,f.id).kind==='browser'))print('用 /按钮文字 搜索，输入编号选中，再按 v 预览自动点击和观察。');
     menu();
     render();
@@ -445,6 +447,44 @@ export async function exploreCommand(input='.'){
       history.length=0;
       view=undefined;
       records();
+    }else if(['g','画布','canvas'].includes(line)){
+      const site=view.file?{file:view.file,line:view.line||1,column:view.column||0}:
+        feature?{file:first(feature).file,line:first(feature).focus||1,column:first(feature).column||0}:null;
+      const hubInfo=await ensureDetachedHub(root);
+      const client=createHubClient(hubInfo.origin,{clientKind:'cli'});
+      let match=null;
+      if(site){
+        match=(await client.locate(site.file,site.line).catch(()=>({match:null}))).match;
+      }
+      const focusPayload={
+        featureId:match?.featureId||undefined,
+        nodeId:match?.nodeId||undefined,
+        location:site||undefined,
+        label:match?.featureName||(feature?label(feature):site?.file),
+        source:'cli'
+      };
+      const health=await client.health().catch(()=>({surfaces:{}}));
+      await client.setFocus(focusPayload).catch(()=>{});
+      const url=new URL('/canvas',hubInfo.origin);
+      if(match?.featureId)url.searchParams.set('feature',match.featureId);
+      if((health.surfaces?.vscode||0)>0){
+        return print('已同步焦点到运行中的 VS Code 无界画布 · '+(focusPayload.label||'当前工程'),'独立画布地址：'+url.href);
+      }
+      const opened=openUrlInBrowser(url.href);
+      return print((opened?'已在浏览器打开无界画布':'请打开无界画布')+' · '+url.href);
+    }else if(['c','code','vscode'].includes(line)){
+      const site=view.file?{file:view.file,line:view.line||1,column:view.column||0}:
+        feature?{file:first(feature).file,line:first(feature).focus||1,column:first(feature).column||0}:null;
+      if(!site)return print('先输入编号打开一个功能或源码位置，再按 c 跳到 VS Code。');
+      const existing=await discoverHub(root);
+      if(existing){
+        const client=createHubClient(existing.origin,{clientKind:'cli'});
+        const res=await client.openEditor(site).catch(()=>null);
+        if(res?.handled)return print('已在连接的 VS Code 中打开 '+at(site));
+      }
+      const res=await openFileInVSCode(root,site.file,site.line,site.column);
+      if(res.ok)return print('已在 VS Code 中打开 '+at(site));
+      return print('未检测到 code 命令，可在浏览器或终端打开链接：'+(res.uri||at(site)));
     }else if(['u','刷新'].includes(line)){
       ex=createExplorer(readWorkspace(root));
       return start();

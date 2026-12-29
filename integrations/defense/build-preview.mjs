@@ -18,30 +18,34 @@ await import('./build-cli.mjs');
 await import('./build-vscode.mjs');
 const cli=name+'-'+version+'.tgz';
 const zip=join(root,'dist','Glassbox-'+version+'.zip');
-const start=`输入 60 和 -1，「成绩判定」明明不同，为什么程序的退出码都是 0？
+const start=`Glassbox ${version} · 面向 AI 时代开发者的证据优先空间调试台
 
-Glassbox ${version} 本地预览版。完整解压后，选一种方式打开 example 文件夹。
+完整解压后，任选下面一种方式，30 秒即可上手体验（支持自己的任意本地项目，也内置了 example 示例）：
 
-VS Code
-在「扩展 → ⋯ → 从 VSIX 安装…」选择 Glassbox-Code.vsix。
-打开 example 文件夹，点活动栏的 Glassbox，搜索「成绩判定」，打开 main。
+一、VS Code 扩展（推荐主入口，需要 VS Code 1.96+）
+  1. 在 VS Code 左侧「扩展」右上角点 ⋯ →「从 VSIX 安装…」→ 选择 Glassbox-Code.vsix。
+  2. 打开你的项目（或本包里的 example 文件夹），活动栏点 Glassbox 图标：
+     - 点击任意功能在主编辑区打开无界画布，点卡片 file:line 直接中右分屏高亮源码；
+     - 读代码时直接点函数上方的 Glassbox CodeLens，或在任意代码行按 Alt+G 秒定位到画布；
+     - 点左下角状态栏 Glassbox 或标题栏插头图标（Ctrl+Alt+Shift+G）可一键接入本机 Codex / Claude Code / Cursor，或在独立浏览器打开同步画布；
+     - 画布支持方向键游走卡片、Enter 展开源码、O 跳回编辑器、C 发给 AI 对话、⌘K 命令面板（Shift+Enter 叠放多条功能对比共用链路）、? 查看全部快捷键。
 
-命令行（Node.js 24 或更高版本）
-在解压目录打开终端，依次运行：
-  npm install -g ./${cli}
-  cd example
-  glassbox
-进入后输入 /成绩判定，再输入编号打开 main。输入 b 返回，? 查看帮助，q 退出。
+二、命令行 + 一键接入 AI Agent（需要 Node.js 24+）
+  在解压目录打开终端，安装本地 CLI：
+    npm install -g ./${cli}
 
-先看代码
-找到 grade(score)，进入 grade.hpp，试着把 59、60、-1 代入两个判断。
-返回 main.cpp，对照输出和最后一行。哪些值会让程序返回 0？
+  常用命令（与 VS Code 自动共享同一个本机 Hub，实时同步焦点与实测轨迹）：
+    glassbox setup .          一键探测并接入本机 Codex / Claude Code / Cursor（自动备份原配置，可加 --dry-run 预览）
+    glassbox open .           后台启动或复用本机 Hub，立即在浏览器打开无界画布且不阻塞终端
+    glassbox explore .        终端连续探索（按 g 一键推到画布，按 c 跳回 VS Code，? 看帮助，q 退出）
+    glassbox status .         查看本机 Hub 状态、当前焦点与 MCP 配置
+    glassbox stop .           优雅关闭后台 Hub
 
-再验证预测（需要能在终端运行 g++）
-在「验证预测」中选择「实验方式」，或在终端输入 x，查看从两个条件得到的边界建议。
-先用 59 和 60，再改成 60 和 -1。先预测输出和退出码是否都不变，再确认运行。
-在终端的边界实验中直接回车会采用建议，输入 /空 表示空输入；程序读到空行时按 59 处理。
-核对每组的输出和退出码。点「保存进度」或输入 w，下次可继续查看。
+三、用内置 C++ 示例快速体验（example/）
+  问题：输入 60 和 -1，「成绩判定」明明不同，为什么程序的退出码都是 0？
+  - 用 VS Code 打开 example 文件夹，或在终端进入 example 目录运行 glassbox explore：
+    1. 定位 main → 进入 grade(score)（grade.hpp），对照 59、60、-1 三个值；
+    2. 如本机装有 g++，在终端输入 x（或在画布节点点「对照实验」），先用 59 和 60、再改 60 和 -1 实测退出码与输出差异。
 `;
 const main=String.raw`#include <iostream>
 #include <sstream>

@@ -17,8 +17,12 @@
       {"command":"glassbox.openCanvas","title":"Glassbox: 打开无界画布","icon":"$(type-hierarchy-sub)"},
       {"command":"glassbox.openFeatureOnCanvas","title":"Glassbox: 在无界画布中打开功能"},
       {"command":"glassbox.stackFeatureOnCanvas","title":"Glassbox: 叠放到当前无界画布","icon":"$(add)"},
+      {"command":"glassbox.locateInCanvas","title":"Glassbox: 在无界画布中定位","icon":"$(target)"},
+      {"command":"glassbox.surfaceMenu","title":"Glassbox: 联动与切换（浏览器 / Agent / CLI）","icon":"$(plug)"},
+      {"command":"glassbox.setupAiTools","title":"Glassbox: 一键接入本机 AI 工具（Codex / Claude Code / Cursor）","icon":"$(sparkle)"},
+      {"command":"glassbox.sendToChat","title":"Glassbox: 将当前证据发给 AI 对话","icon":"$(comment-discussion)"},
       {"command":"glassbox.refreshCanvasTree","title":"Glassbox: 刷新功能树","icon":"$(refresh)"},
-      {"command":"glassbox.catalog","title":"Glassbox: 打开功能目录","icon":"$(list-tree)"},
+      {"command":"glassbox.catalog","title":"Glassbox: 打开旧版功能探索（兼容）","icon":"$(list-tree)"},
       {"command":"glassbox.explain","title":"用 Glassbox 讲解","icon":"$(book)"},
       {"command":"glassbox.back","title":"Glassbox: 返回上一次讲解","icon":"$(arrow-left)"},
       {"command":"glassbox.follow","title":"Glassbox: 切换跟随光标"},
@@ -27,23 +31,43 @@
     ],
     "viewsContainers":{"activitybar":[{"id":"glassbox","title":"Glassbox","icon":"icon.svg"}]},
     "views":{"glassbox":[
-      {"id":"glassbox.features","name":"功能树 · 无界画布"},
-      {"type":"webview","id":"glassbox.coach","name":"功能探索"}
+      {"id":"glassbox.features","name":"功能树"},
+      {"type":"webview","id":"glassbox.coach","name":"旧版探索（兼容）","when":"glassbox.legacyPanelVisible"}
     ]},
     "menus":{
       "editor/context":[
+        {"command":"glassbox.locateInCanvas","group":"navigation@89"},
         {"command":"glassbox.explain","when":"editorLangId == c || editorLangId == cpp","group":"1_modification@90"}
       ],
-      "editor/title":[{"command":"glassbox.explain","when":"editorLangId == c || editorLangId == cpp","group":"navigation@88"}],
+      "editor/title":[
+        {"command":"glassbox.locateInCanvas","group":"navigation@87"},
+        {"command":"glassbox.explain","when":"editorLangId == c || editorLangId == cpp","group":"navigation@88"}
+      ],
       "view/title":[
         {"command":"glassbox.openCanvas","when":"view == glassbox.features","group":"navigation@1"},
-        {"command":"glassbox.refreshCanvasTree","when":"view == glassbox.features","group":"navigation@2"},
+        {"command":"glassbox.surfaceMenu","when":"view == glassbox.features","group":"navigation@2"},
+        {"command":"glassbox.refreshCanvasTree","when":"view == glassbox.features","group":"navigation@3"},
         {"command":"glassbox.openCanvas","when":"view == glassbox.coach","group":"navigation@1"},
         {"command":"glassbox.refresh","when":"view == glassbox.coach","group":"navigation@2"}
       ],
       "view/item/context":[
         {"command":"glassbox.stackFeatureOnCanvas","when":"view == glassbox.features && viewItem == glassbox.feature","group":"inline@1"}
       ]
+    },
+    "keybindings":[
+      {"command":"glassbox.locateInCanvas","key":"alt+g","mac":"alt+g","when":"editorTextFocus"},
+      {"command":"glassbox.openCanvas","key":"ctrl+alt+g","mac":"cmd+alt+g"},
+      {"command":"glassbox.surfaceMenu","key":"ctrl+alt+shift+g","mac":"cmd+alt+shift+g"}
+    ],
+    "configuration":{
+      "title":"Glassbox",
+      "properties":{
+        "glassbox.codeLens.enabled":{
+          "type":"boolean",
+          "default":true,
+          "description":"在源码的功能入口与受 Git 变动影响的函数上方显示轻量 Glassbox 快捷入口（CodeLens）。"
+        }
+      }
     }
   },
   "devDependencies":{"@vscode/vsce":"4.1.1"}

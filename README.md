@@ -35,11 +35,19 @@ Glassbox 直接嵌入你的 **VS Code 主编辑区**（或独立本机守护服�
    - 运行 `node cli.mjs mcp <项目目录>` 即可作为标准 MCP Server 接入 Claude Code / Codex / Cursor 等客户端（提供功能列表、调用图、节点展开、实测链路及画布批注读写）。
    - 在画布上双击空白或按 `N` 写下的**工程批注**自动落盘到项目根目录 `.glassbox/canvas.json`，你标注的疑点与约束可被 AI Agent 直接读取。
 
-## 快速开始（30 秒试用）
+## 快速开始（30 秒一键打通）
 
 需要 **Node.js 24+**。当前 `0.5.0` 为本地开发预览版，可在源码仓库直接运行或打包安装：
 
-### 方式 1：VS Code 扩展（推荐）
+### 一键自动接入（推荐：自动配置 Codex / Claude Code / Cursor / VS Code）
+
+```sh
+node cli.mjs setup . --install-vscode
+```
+
+会自动探测本机已安装的 AI 客户端与 VS Code，安全备份原配置并写入带绝对路径的 MCP 接入（先看预览可加 `--dry-run`）。
+
+### 方式 1：从源码构建 VS Code 扩展
 
 在仓库根目录构建并安装 VSIX（需要 VS Code 1.96+）：
 
@@ -52,13 +60,13 @@ npm run build:vscode
 
 在 VS Code 左侧「扩展」面板右上角点击 `⋯` → **从 VSIX 安装…** → 选择 `dist/Glassbox-Code.vsix`。重载后点击左侧活动栏的 **Glassbox** 图标即可在主编辑区打开无界画布。
 
-### 方式 2：独立本机画布服务（任意浏览器可用）
+### 方式 2：一键打开共享无界画布（任意浏览器可用，自动与 VS Code / Agent 共用同一引擎）
 
 ```sh
-node cli.mjs daemon .
+node cli.mjs open .
 ```
 
-将 `.` 换成你的任意本地项目路径，打开终端输出的本地地址（默认 `http://127.0.0.1:43191/canvas`）即可直接体验完整无界画布。
+将 `.` 换成你的任意本地项目路径。如果 VS Code 或其他终端已经托管了当前工程的 Glassbox Hub，会自动复用同一运行态（无需担心端口冲突）；否则自动启动本机 Hub（默认优先 `http://127.0.0.1:43195/canvas`，被占用时自动分配端口）并在浏览器打开。
 
 ### 方式 3：作为 MCP Server 接入你的 AI Coding Agent
 
@@ -66,13 +74,15 @@ node cli.mjs daemon .
 node cli.mjs mcp /path/to/your-project
 ```
 
-### 方式 4：终端连续探索（零浏览器依赖）
+接入后自动复用同一工程的本机 Hub：Agent 查看功能图或调用 `open_canvas` 时会实时同步焦点到 VS Code / 浏览器画布，也能直接读到你在画布上写下的工程批注与实测轨迹。运行 `node cli.mjs status .` 可随时查看本机 Hub 状态与可直接粘贴的 MCP 配置。
+
+### 方式 4：终端连续探索（零浏览器依赖，一键切回画布或 VS Code）
 
 ```sh
 node cli.mjs explore /path/to/your-project
 ```
 
-输入 `/关键词` 搜索功能，输入编号查看位置，直接输入问题追问读写线索，`s` 查看共用结构，`x` 运行对照实验，`b` 返回，`q` 退出。
+输入 `/关键词` 搜索功能，输入编号查看位置，直接输入问题追问读写线索，`s` 查看共用结构，`x` 运行对照实验，`g` 一键把当前焦点推到无界画布，`c` 在 VS Code 打开当前源码行，`b` 返回，`q` 退出。
 
 ## 技术边界与安全设计
 

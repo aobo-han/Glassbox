@@ -4,6 +4,7 @@ import {createWorkspaceState} from './workspace-state.mjs';
 import {createGraphBuilder} from './graph-builder.mjs';
 import {createCanvasStore} from './canvas-store.mjs';
 import {createAttach} from './attach.mjs';
+import {readWorkspaceCache,writeWorkspaceCache} from './cache.mjs';
 import {experimentOptions,runExperiment} from './experiment.mjs';
 import {V2Error} from './errors.mjs';
 
@@ -21,7 +22,36 @@ export function createEngine(input,emit=()=>{}){
   const changed=({connected,targetUrl})=>emit('attach.changed',{connected,targetUrl});
   const attach=createAttach({onChange:changed});
   const traces=new Map();
-  let previous,builder,running=false;
+  let previous,builder,running=false,focus=null;
+
+  function sanitizeLocation(loc){
+    if(!loc||typeof loc!=='object'||typeof loc.file!=='string'||!loc.file.trim())return undefined;
+    const file=loc.file.replaceAll('\\','/').replace(/^\.\//,'');
+    if(file.startsWith('/')||file.split('/').includes('..'))return undefined;
+    const line=Number.isInteger(loc.line)&&loc.line>0?loc.line:1;
+    const out={file,line};
+    if(Number.isInteger(loc.column)&&loc.column>=0)out.column=loc.column;
+    return out;
+  }
+
+  function setFocus(patch){
+    if(!patch||typeof patch!=='object')return focus;
+    const next={
+      featureId:typeof patch.featureId==='string'&&patch.featureId.trim()?patch.featureId.trim():focus?.featureId??null,
+      nodeId:typeof patch.nodeId==='string'&&patch.nodeId.trim()?patch.nodeId.trim():undefined,
+      location:sanitizeLocation(patch.location)??(patch.featureId&&patch.featureId!==focus?.featureId?undefined:focus?.location),
+      label:typeof patch.label==='string'&&patch.label.trim()?patch.label.trim().slice(0,120):undefined,
+      source:['vscode','canvas','cli','mcp'].includes(patch.source)?patch.source:'canvas',
+      updatedAt:Date.now()
+    };
+    focus=next;
+    emit('focus.updated',next);
+    return next;
+  }
+
+  function getFocus(){
+    return focus;
+  }
 
   function remember(featureId,trace){
     traces.delete(featureId);
@@ -39,6 +69,7 @@ export function createEngine(input,emit=()=>{}){
     if(previous!==state){
       builder=build(state);
       previous=state;
+      writeWorkspaceCache(root,snapshot);
     }
     const features=snapshot.features.map(f=>traces.get(f.id)?.graph?{...f,hasRuntimeEvidence:true}:f);
     for(const [id,{graph}] of traces){
@@ -73,7 +104,15 @@ export function createEngine(input,emit=()=>{}){
       return result;
     }finally{running=false}
   }
-  return {root,read,canvas,capture,experiment,watch:()=>workspace.watch(),
+  function cachedSnapshot(){
+    const cached=readWorkspaceCache(root);
+    return cached?{...cached,attachStatus:attach.status(),cached:true}:null;
+  }
+  async function locate(file,line){
+    const {builder:b}=await read();
+    return b.locate(file,line);
+  }
+  return {root,read,cachedSnapshot,canvas,capture,experiment,locate,getFocus,setFocus,watch:()=>workspace.watch(),
     async connect(body){
       const info=await attach.connect(body);
       changed(info);

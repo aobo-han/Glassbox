@@ -48,6 +48,13 @@ const canvasWebviewHtml=canvasIndex
   .replace(/<script type="module"[^>]*app\.js[^>]*><\/script>\r?\n?/,'')
   .replace('</head>',()=>`${cspMeta}\n<style nonce="NONCE">\n${canvasCss}\n</style>\n<!-- GLASSBOX_BOOT -->\n</head>`)
   .replace('</body>',()=>`<script nonce="NONCE">\n${canvasJs}\n</script>\n</body>`);
+const canvasBrowserHtml=canvasIndex
+  .replace(/<link rel="icon"[^>]*>\r?\n?/,'')
+  .replace(/<link rel="stylesheet"[^>]*tokens\.css[^>]*>\r?\n?/,'')
+  .replace(/<link rel="stylesheet"[^>]*canvas\.css[^>]*>\r?\n?/,'')
+  .replace(/<script type="module"[^>]*app\.js[^>]*><\/script>\r?\n?/,'')
+  .replace('</head>',()=>`<style>\n${canvasCss}\n</style>\n</head>`)
+  .replace('</body>',()=>`<script>\n${canvasJs}\n</script>\n</body>`);
 
 const playwrightLocalPlugin={
   name:'playwright-local',
@@ -70,14 +77,18 @@ await build({absWorkingDir:root,entryPoints:['core/v2/network-worker.mjs'],bundl
 await build({absWorkingDir:dir,entryPoints:['extension.js'],bundle:true,platform:'node',
   target:'node20',format:'cjs',external:['vscode'],charset:'utf8',outfile:join(out,'extension.cjs'),
   plugins:[{name:'webview-assets',setup(builder){
-    builder.onResolve({filter:/canvas-webview\.html$/},()=>({
-      path:'canvas-webview.html',namespace:'glassbox-virtual'
+    builder.onResolve({filter:/canvas-(?:webview|browser)\.html$/},args=>({
+      path:args.path.endsWith('browser.html')?'canvas-browser.html':'canvas-webview.html',
+      namespace:'glassbox-virtual'
     }));
     builder.onLoad({filter:/panel\.html$/},()=>({
       contents:html.replace('// PANEL_SCRIPT',()=>script),loader:'text'
     }));
     builder.onLoad({filter:/canvas-webview\.html$/,namespace:'glassbox-virtual'},()=>({
       contents:canvasWebviewHtml,loader:'text'
+    }));
+    builder.onLoad({filter:/canvas-browser\.html$/,namespace:'glassbox-virtual'},()=>({
+      contents:canvasBrowserHtml,loader:'text'
     }));
   }}]});
 execFileSync(process.execPath,[join(dir,'node_modules/@vscode/vsce/vsce'),'package',

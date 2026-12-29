@@ -10,6 +10,9 @@
 <script type="module" src="/canvas/app.js"></script>
 </head>
 <body>
+  <!-- Subtle hairline loading bar during feature switches (zero blank flash) -->
+  <div id="loadingLine" class="loading-line" aria-hidden="true"></div>
+
   <!-- 100% Full-viewport infinite spatial canvas -->
   <div id="stage" class="stage" tabindex="0" aria-label="Glassbox 无界画布">
     <canvas id="gridCanvas" class="grid-canvas" aria-hidden="true"></canvas>
@@ -32,23 +35,56 @@
     </div>
   </div>
 
-  <!-- Top-left floating specular glass capsule (open canvas by default!) -->
+  <!-- Top-left floating specular glass capsule (adapts cleanly in VS Code vs standalone browser) -->
   <div class="tb tb-left">
     <div class="glass cap cap-brand">
       <span class="brand-mark" aria-hidden="true"></span>
       <span id="projectName" class="brand-title">Glassbox</span>
-      <span class="cap-sep" aria-hidden="true"></span>
-      <button id="toggleDrawer" class="cap-btn" type="button" aria-expanded="false" aria-controls="sidebar" title="展开/收起功能目录 (B)">
+      <span class="cap-sep only-standalone" aria-hidden="true"></span>
+      <button id="toggleDrawer" class="cap-btn only-standalone" type="button" aria-expanded="false" aria-controls="sidebar" title="展开/收起功能目录 (B)">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
         <span>功能</span>
         <span id="topCountAll" class="cap-badge">0</span>
       </button>
-      <button id="toggleDiffDrawer" class="cap-btn" type="button" title="查看最近 Git 变动影响的功能">
+      <button id="toggleDiffDrawer" class="cap-btn only-standalone" type="button" title="查看最近 Git 变动影响的功能">
         <span class="dot-amber" aria-hidden="true"></span>
         <span>变动</span>
         <span id="topCountDiff" class="cap-badge is-amber">0</span>
       </button>
+      <span class="cap-sep" aria-hidden="true"></span>
+      <button id="hubBtn" class="cap-btn" type="button" aria-expanded="false" title="本机共享 Hub：VS Code / 浏览器 / Agent / CLI 实时同步">
+        <span id="hubDot" class="status-dot"></span>
+        <span id="hubLabel">联动</span>
+      </button>
+      <button id="followEditorBtn" class="cap-btn only-vscode" type="button" aria-pressed="false" title="分屏读代码时自动定位画布对应节点">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/></svg>
+        <span>跟随代码</span>
+      </button>
     </div>
+  </div>
+
+  <!-- Lightweight Hub surface handoff popover (used in standalone browser mode) -->
+  <div id="hubPopover" class="glass hub-popover" hidden role="menu" aria-label="跨端联动与切换">
+    <div class="hub-pop-head">
+      <span class="hub-pop-title">本机共享 Hub</span>
+      <span id="hubPopStatus" class="hub-pop-meta">连接中…</span>
+    </div>
+    <button id="hubOpenVSCode" class="hub-pop-item" type="button" role="menuitem">
+      <span>在 VS Code 中打开当前位置</span>
+      <span class="hub-pop-hint">跳转源码</span>
+    </button>
+    <button id="hubCopyAgent" class="hub-pop-item" type="button" role="menuitem">
+      <span>复制当前焦点与批注给 Agent</span>
+      <span class="hub-pop-hint">上下文</span>
+    </button>
+    <button id="hubCopyMcp" class="hub-pop-item" type="button" role="menuitem">
+      <span>复制 Agent (MCP) 接入配置</span>
+      <span class="hub-pop-hint">JSON</span>
+    </button>
+    <button id="hubCopyCli" class="hub-pop-item" type="button" role="menuitem">
+      <span>复制终端 CLI 探索命令</span>
+      <span class="hub-pop-hint">CLI</span>
+    </button>
   </div>
 
   <!-- Top-center concise glass summary capsule -->
@@ -61,10 +97,10 @@
     </div>
   </div>
 
-  <!-- Top-right floating glass controls -->
+  <!-- Top-right floating glass controls (distilled: Attach, Capture, and a single View menu) -->
   <div class="tb tb-right">
     <div class="glass cap cap-actions">
-      <button id="attachBtn" class="cap-btn" type="button" title="附着到本地运行中的页面">
+      <button id="attachBtn" class="cap-btn" type="button" title="自动探测或附着到本地运行中的页面">
         <span id="attachDot" class="status-dot"></span>
         <span id="attachLabel" class="attach-short">附着页面</span>
       </button>
@@ -73,25 +109,43 @@
         <span>抓一次操作</span>
       </button>
       <span class="cap-sep" aria-hidden="true"></span>
-      <div class="theme-segment" role="group" aria-label="外观主题">
-        <button data-theme-choice="dark" aria-pressed="true" type="button" title="深色模式">深色</button>
-        <button data-theme-choice="light" aria-pressed="false" type="button" title="浅色模式">浅色</button>
-        <button data-theme-choice="system" aria-pressed="false" type="button" title="跟随系统">自动</button>
-      </div>
-      <button id="accentBtn" class="cap-icon-btn" type="button" aria-expanded="false" title="切换强调色系" aria-label="切换强调色系">
-        <span style="width:12px;height:12px;border-radius:4px;background:var(--accent);display:block"></span>
+      <button id="accentBtn" class="cap-icon-btn" type="button" aria-expanded="false" title="视图与外观（底纹 / 缩略图 / 主题 / 强调色）" aria-label="视图与外观">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="var(--bg-surface)"/><circle cx="15" cy="12" r="2" fill="var(--bg-surface)"/><circle cx="11" cy="18" r="2" fill="var(--bg-surface)"/></svg>
       </button>
     </div>
   </div>
 
-  <!-- Accent seed popover -->
-  <div id="accentPopover" class="glass accent-popover" hidden role="group" aria-label="选择强调色">
-    <button class="swatch-btn" data-accent-choice="emerald" aria-pressed="true" style="background:oklch(0.72 0.135 166)" title="松绿（默认）"></button>
-    <button class="swatch-btn" data-accent-choice="cobalt" aria-pressed="false" style="background:oklch(0.72 0.135 252)" title="钴蓝"></button>
-    <button class="swatch-btn" data-accent-choice="indigo" aria-pressed="false" style="background:oklch(0.72 0.135 288)" title="靛紫"></button>
-    <button class="swatch-btn" data-accent-choice="amber" aria-pressed="false" style="background:oklch(0.78 0.14 76)" title="琥珀"></button>
-    <button class="swatch-btn" data-accent-choice="coral" aria-pressed="false" style="background:oklch(0.72 0.155 24)" title="绯红"></button>
-    <button class="swatch-btn" data-accent-choice="mono" aria-pressed="false" style="background:oklch(0.72 0.006 258)" title="石墨"></button>
+  <!-- Unified View & Appearance popover (keeps low-frequency settings off the primary canvas HUD) -->
+  <div id="accentPopover" class="glass view-popover" hidden role="group" aria-label="视图与外观设置">
+    <div class="view-row only-standalone">
+      <span class="view-label">外观主题</span>
+      <div class="theme-segment" role="group" aria-label="外观主题">
+        <button data-theme-choice="dark" aria-pressed="true" type="button">深色</button>
+        <button data-theme-choice="light" aria-pressed="false" type="button">浅色</button>
+        <button data-theme-choice="system" aria-pressed="false" type="button">自动</button>
+      </div>
+    </div>
+    <div class="view-row">
+      <span class="view-label">强调色</span>
+      <div class="swatch-row">
+        <button class="swatch-btn" data-accent-choice="emerald" aria-pressed="true" style="background:oklch(0.72 0.135 166)" title="松绿（默认）"></button>
+        <button class="swatch-btn" data-accent-choice="cobalt" aria-pressed="false" style="background:oklch(0.72 0.135 252)" title="钴蓝"></button>
+        <button class="swatch-btn" data-accent-choice="indigo" aria-pressed="false" style="background:oklch(0.72 0.135 288)" title="靛紫"></button>
+        <button class="swatch-btn" data-accent-choice="amber" aria-pressed="false" style="background:oklch(0.78 0.14 76)" title="琥珀"></button>
+        <button class="swatch-btn" data-accent-choice="coral" aria-pressed="false" style="background:oklch(0.72 0.155 24)" title="绯红"></button>
+        <button class="swatch-btn" data-accent-choice="mono" aria-pressed="false" style="background:oklch(0.72 0.006 258)" title="石墨"></button>
+      </div>
+    </div>
+    <div class="view-row">
+      <span class="view-label">画布底纹</span>
+      <button id="gridStyleBtn" class="view-pill-btn" type="button" title="切换画布底纹">
+        <span id="gridStyleLabel">点阵</span>
+      </button>
+    </div>
+    <div class="view-row">
+      <span class="view-label">缩略图 (M)</span>
+      <button id="toggleMinimap" class="view-pill-btn" type="button" aria-pressed="false">关闭</button>
+    </div>
   </div>
 
   <!-- Sleek slide-out glass Feature & Diff Drawer (tucked cleanly out of the way when closed) -->
@@ -164,13 +218,6 @@
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="13" width="7" height="7" rx="1.5"/><rect x="14" y="13" width="7" height="7" rx="1.5"/></svg>
       <span>整理</span>
     </button>
-    <button id="gridStyleBtn" class="dock-btn dock-text-btn" type="button" title="切换画布底纹（点阵 / 细格 / 极简）">
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><circle cx="6" cy="6" r="1.2"/><circle cx="12" cy="6" r="1.2"/><circle cx="18" cy="6" r="1.2"/><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/><circle cx="6" cy="18" r="1.2"/><circle cx="12" cy="18" r="1.2"/><circle cx="18" cy="18" r="1.2"/></svg>
-      <span id="gridStyleLabel">点阵</span>
-    </button>
-    <button id="toggleMinimap" class="dock-btn" type="button" aria-pressed="false" title="显示/隐藏缩略图 (M)">
-      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="12" y="11" width="6" height="5" rx="1"/></svg>
-    </button>
     <span class="cap-sep" aria-hidden="true"></span>
     <button id="openPalette" class="dock-btn dock-text-btn" type="button" title="打开命令面板 (⌘K / Ctrl+K)">
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
@@ -203,6 +250,9 @@
       <button id="fitView" class="cap-icon-btn" type="button" title="居中适应全部卡片 (0)" aria-label="适应屏幕">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
       </button>
+      <button id="shortcutsBtn" class="cap-icon-btn" type="button" title="键盘快捷键速查 (?)" aria-label="键盘快捷键速查">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 1c0 1.6-2.5 2-2.5 3.3"/><circle cx="12" cy="17" r="0.7" fill="currentColor"/></svg>
+      </button>
     </div>
   </div>
 
@@ -215,8 +265,44 @@
         <kbd class="kbd-hint">ESC</kbd>
       </div>
       <ul id="paletteList" class="palette-list" role="listbox"></ul>
+      <div class="palette-foot">
+        <span><kbd>↑↓</kbd> 选择</span>
+        <span><kbd>Enter</kbd> 打开</span>
+        <span><kbd>Shift+Enter</kbd> 叠放功能</span>
+        <span><kbd>?</kbd> 快捷键</span>
+      </div>
     </div>
   </dialog>
+
+  <!-- Keyboard Shortcuts Cheat Sheet (?) -->
+  <div id="shortcutsSheet" class="glass shortcuts-sheet" hidden role="dialog" aria-label="键盘快捷键速查">
+    <div class="shortcuts-head">
+      <span class="shortcuts-title">开发者快捷键</span>
+      <button id="shortcutsClose" class="icon-btn" type="button" aria-label="关闭">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <div class="shortcuts-grid">
+      <div class="shortcut-col">
+        <div class="shortcut-group-title">节点游走与开发联动</div>
+        <div class="shortcut-row"><span>方向键 / Tab</span><span>在卡片间游走选中</span></div>
+        <div class="shortcut-row"><span>Enter</span><span>展开 / 收起当前节点源码</span></div>
+        <div class="shortcut-row"><span>O</span><span>在 VS Code 打开当前源码行</span></div>
+        <div class="shortcut-row"><span>C</span><span>复制选中卡片证据给 Agent</span></div>
+        <div class="shortcut-row"><span>N</span><span>在选中节点旁记工程批注</span></div>
+        <div class="shortcut-row"><span>F / Backspace</span><span>聚焦卡片 / 收起分支</span></div>
+      </div>
+      <div class="shortcut-col">
+        <div class="shortcut-group-title">画布视角与全局</div>
+        <div class="shortcut-row"><span>⌘K / Ctrl+K</span><span>命令面板（Shift+Enter 叠放）</span></div>
+        <div class="shortcut-row"><span>Space + 拖拽</span><span>拖动画布（V 选择 / R 框选）</span></div>
+        <div class="shortcut-row"><span>0 / 1 / + -</span><span>适配全部 / 100% / 缩放</span></div>
+        <div class="shortcut-row"><span>Alt + ← / →</span><span>返回 / 前进上一视角</span></div>
+        <div class="shortcut-row"><span>L / M / B</span><span>整理布局 / 缩略图 / 目录</span></div>
+        <div class="shortcut-row"><span>Alt+G (VS Code)</span><span>从代码光标定位到画布</span></div>
+      </div>
+    </div>
+  </div>
 
   <!-- Lightweight Attach popover dialog -->
   <dialog id="attachDialog" class="attach-dialog" aria-label="附着本地运行服务">
@@ -227,7 +313,11 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
         </button>
       </div>
-      <p class="attach-desc">输入你已经跑起来的本地地址。Glassbox 只抓操作证据与局部快照，不接管你的项目启动。</p>
+      <p class="attach-desc">选择本机已探测到的开发服务，或手动输入地址。Glassbox 只抓操作证据，不接管你的项目启动。</p>
+      <div id="detectedServersWrap" class="detected-servers" hidden>
+        <span class="detected-label">已探测到的本机服务（点击一键附着）</span>
+        <div id="detectedServersList" class="detected-list"></div>
+      </div>
       <label class="field-label">
         <span>本地地址</span>
         <input id="attachUrl" type="url" placeholder="http://localhost:3000" value="http://localhost:3000" required>

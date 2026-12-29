@@ -7,18 +7,22 @@ import {findSource} from './core/source-map.mjs';
 
 const command=import.meta.url.includes('/node_modules/')?'glassbox':'node cli.mjs';
 const usage=[
-  '在工程目录打开终端，输入 '+command+' 即可连续阅读。输入编号看源码，直接输入问题，b 返回。',
-  command+' explore [目录]                      进入连续探索，默认当前目录',
-  command+' daemon [目录]                       启动本机 V2 画布服务，默认当前目录',
-  command+' mcp [目录]                          启动 V2 MCP 标准输入输出服务',
-  command+' features .                          查看当前工程的功能目录',
-  command+' features [路径] [功能名或 ID]       指定功能看源码；省略路径则展示内置示例「拾页」',
-  command+' explain [路径] [函数名、ID 或 文件:行号]  从 C/C++ 入口或指定位置开始讲解',
-  command+' explain src/main.cpp:42             查看这一行所在的函数',
-  command+' self                                列出可运行的 Glassbox 自查动作',
-  command+' self <动作> [--try <条件> --predict same|change]',
-  command+' self find <关键词>                  在 Glassbox 源码中查找',
-  'same 表示预测不变，change 表示预测改变。非交互命令加 --json 可取得结构化结果。'
+  'Glassbox · 统一本机 Hub（VS Code / 无界画布 / Agent MCP / 终端共享同一工程状态）',
+  '',
+  '常用入口：',
+  '  '+command+' setup [目录]    一键自动探测并接入 Codex / Claude Code / Cursor / VS Code',
+  '  '+command+' open [目录]     后台启动或复用本机 Hub，立即打开无界画布且不阻塞终端',
+  '  '+command+' explore [目录]  终端连续探索（按 g 一键切到画布，按 c 跳到 VS Code）',
+  '  '+command+' mcp [目录]      启动 MCP 服务接入 AI Agent（自动复用同一 Hub）',
+  '  '+command+' status [目录]   查看本机 Hub 状态、当前焦点与 MCP 配置片段',
+  '  '+command+' stop [目录]     优雅关闭当前工程的后台 Hub',
+  '',
+  '兼容子命令（保留向后兼容）：',
+  '  '+command+' daemon [目录] [--no-open]            前台托管本机 Hub 服务',
+  '  '+command+' features [路径] [功能名或 ID]        查看功能目录或单功能源码',
+  '  '+command+' explain [路径] [函数名或 文件:行号]  C/C++ 静态讲解',
+  '  '+command+' self [动作] [--try <条件> --predict same|change]',
+  '非交互命令加 --json 可取得结构化结果。'
 ].join('\n');
 const args=process.argv.slice(2);
 let json=args.includes('--json');
@@ -48,7 +52,9 @@ function changes({baseline,steps}){
 
 async function main(){
   const {values,positionals,tokens}=parseArgs({args,allowPositionals:true,tokens:true,options:{
-    json:{type:'boolean'},help:{type:'boolean',short:'h'},try:{type:'string'},predict:{type:'string'}
+    json:{type:'boolean'},help:{type:'boolean',short:'h'},try:{type:'string'},predict:{type:'string'},
+    'no-open':{type:'boolean'},feature:{type:'string'},'dry-run':{type:'boolean'},
+    'install-vscode':{type:'boolean'},project:{type:'boolean'}
   }});
   json=!!values.json;
   const flags=tokens.filter(t=>t.kind==='option').map(t=>t.name);
@@ -58,11 +64,59 @@ async function main(){
   const [scope,action,query]=positionals;
   const optionId=values.try,expected=values.predict;
   const trial=optionId!==undefined||expected!==undefined;
-  if(scope==='daemon'||scope==='mcp'){
+  if(scope==='setup'){
+    if(trial||positionals.length>2)throw Error(usage);
+    const root=action??process.cwd();
+    const {runSetup,formatSetupReport}=await import('./core/v2/setup.mjs');
+    const report=runSetup(root,{
+      dryRun:Boolean(values['dry-run']),
+      installVsCode:Boolean(values['install-vscode']),
+      includeProjectMcp:Boolean(values.project)
+    });
+    return output(report,formatSetupReport(report));
+  }
+  if(scope==='open'||scope==='canvas'||scope==='daemon'||scope==='mcp'||scope==='stop'){
     if(trial||json||positionals.length>2)throw Error(usage);
     const root=action??process.cwd();
-    if(scope==='daemon')return (await import('./core/v2/daemon.mjs')).daemonCommand(root);
-    return (await import('./core/v2/mcp-server.mjs')).mcpCommand(root);
+    if(scope==='mcp')return (await import('./core/v2/mcp-server.mjs')).mcpCommand(root);
+    if(scope==='stop')return (await import('./core/v2/daemon.mjs')).stopCommand(root);
+    if(scope==='open'||scope==='canvas'){
+      return (await import('./core/v2/daemon.mjs')).openCommand(root,{
+        open:!values['no-open'],
+        featureId:values.feature||null
+      });
+    }
+    return (await import('./core/v2/daemon.mjs')).daemonCommand(root,{
+      open:false,
+      featureId:values.feature||null
+    });
+  }
+  if(scope==='status'){
+    if(trial||positionals.length>2)throw Error(usage);
+    const root=action??process.cwd();
+    const {canonicalRoot,discoverHub}=await import('./core/v2/hub.mjs');
+    const base=canonicalRoot(root);
+    const hub=await discoverHub(base);
+    const mcpSnippet={mcpServers:{glassbox:{command:'node',args:[new URL('./cli.mjs',import.meta.url).pathname.replace(/^\/([A-Za-z]:)/,'$1'),'mcp',base]}}};
+    const data={root:base,running:Boolean(hub),hub:hub||null,mcpConfig:mcpSnippet};
+    const lines=hub
+      ?[
+        'Glassbox Hub · 运行中（PID '+hub.pid+'）',
+        '画布地址：'+hub.origin+'/canvas',
+        '已连接端：VS Code '+(hub.surfaces?.vscode||0)+' · 画布 '+(hub.surfaces?.canvas||0)+' · Agent '+(hub.surfaces?.mcp||0)+' · CLI '+(hub.surfaces?.cli||0),
+        hub.focus?'当前焦点：'+(hub.focus.label||hub.focus.featureId||hub.focus.location?.file||'无')+'（来自 '+hub.focus.source+'）':'当前焦点：无',
+        '',
+        'Agent MCP 配置参考：',
+        JSON.stringify(mcpSnippet,null,2)
+      ]
+      :[
+        'Glassbox Hub · 当前工程未运行（'+base+'）',
+        '运行 '+command+' open 启动共享画布，或在 VS Code 中打开此工程自动托管。',
+        '',
+        'Agent MCP 配置参考：',
+        JSON.stringify(mcpSnippet,null,2)
+      ];
+    return output(data,lines);
   }
   if(scope==='explore'||interactive){
     if(trial||json||positionals.length>2)throw Error(usage);

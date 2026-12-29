@@ -138,8 +138,8 @@ export function createBridge(onEvent) {
   function subscribeSSE() {
     if (mode !== 'http' || eventSource || typeof EventSource === 'undefined') return;
     try {
-      eventSource = new EventSource('/api/v2/events');
-      for (const name of ['diff.updated', 'trace.captured', 'attach.changed']) {
+      eventSource = new EventSource('/api/v2/events?client=canvas');
+      for (const name of ['diff.updated', 'trace.captured', 'attach.changed', 'focus.updated', 'surfaces.changed']) {
         eventSource.addEventListener(name, ev => {
           try {
             onEvent?.(name, JSON.parse(ev.data));
@@ -156,9 +156,9 @@ export function createBridge(onEvent) {
   return {
     getMode: () => mode,
 
-    async getWorkspace() {
+    async getWorkspace({ preferCached = false } = {}) {
       if (mode === 'vscode') {
-        const ws = await rpc('workspace');
+        const ws = await rpc(preferCached ? 'workspace.cached' : 'workspace');
         workspaceVersion = ws.version || workspaceVersion;
         try {
           const saved = await rpc('canvas.read');
@@ -344,13 +344,89 @@ export function createBridge(onEvent) {
       }
     },
 
-    openInEditor(location) {
-      if (!location) return false;
+    async getHubInfo() {
+      if (mode === 'vscode') {
+        try { return await rpc('hub.info'); } catch { return null; }
+      }
+      if (mode === 'http') {
+        try { return await fetchJson('/api/v2/health'); } catch { return null; }
+      }
+      return null;
+    },
+
+    async setFocus(patch) {
+      const payload = { ...patch, source: mode === 'vscode' ? 'vscode' : 'canvas' };
+      if (mode === 'vscode') {
+        rpc('focus.set', payload).catch(() => {});
+        return;
+      }
+      if (mode === 'http') {
+        fetchJson('/api/v2/focus', {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        }).catch(() => {});
+      }
+    },
+
+    openSurfaceMenu() {
       if (vscodeApi) {
-        vscodeApi.postMessage({ type: 'openLocation', payload: location });
+        vscodeApi.postMessage({ type: 'surfaceMenu' });
         return true;
       }
       return false;
+    },
+
+    async listDevServers() {
+      if (mode === 'vscode') {
+        try { return (await rpc('devServers'))?.servers || []; } catch { return []; }
+      }
+      if (mode === 'http') {
+        try { return (await fetchJson('/api/v2/dev-servers'))?.servers || []; } catch { return []; }
+      }
+      return [];
+    },
+
+    sendToAgent(prompt, summary) {
+      if (vscodeApi) {
+        vscodeApi.postMessage({ type: 'sendToAgent', payload: { prompt, summary } });
+        return true;
+      }
+      return false;
+    },
+
+    toggleFollowEditor() {
+      if (vscodeApi) {
+        vscodeApi.postMessage({ type: 'toggleFollowEditor' });
+        return true;
+      }
+      return false;
+    },
+
+    async openInEditor(location) {
+      if (!location?.file) return { handled: false };
+      if (vscodeApi) {
+        vscodeApi.postMessage({ type: 'openLocation', payload: location });
+        return { handled: true, via: 'vscode' };
+      }
+      if (mode === 'http') {
+        try {
+          const res = await fetchJson('/api/v2/open-editor', {
+            method: 'POST',
+            body: JSON.stringify(location),
+          });
+          if (res?.handled) return { handled: true, via: 'hub-vscode' };
+          if (res?.vscodeUri) {
+            const a = document.createElement('a');
+            a.href = res.vscodeUri;
+            a.style.display = 'none';
+            document.body.append(a);
+            a.click();
+            a.remove();
+            return { handled: true, via: 'vscode-uri', vscodeUri: res.vscodeUri };
+          }
+        } catch {}
+      }
+      return { handled: false };
     },
 
     notifyReady() {

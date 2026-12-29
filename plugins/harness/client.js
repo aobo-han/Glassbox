@@ -11,8 +11,6 @@ window.__ModuleLoader__.load({
       history: '列出当前项目的 Glassbox 探索记录，让我选一条继续。标明哪些结果是历史证据、哪些需要重新验证。',
       save: '将当前问题和源码位置保存为 Glassbox 探索记录，方便我在其他工具中继续。不要重新运行项目。',
       explain: '选一个具体输入，带我走一遍代码，指出关键行和变量变化。',
-      quiz: '模拟答辩。先问一个能在源码里找到依据的问题，等我回答再点评。',
-      review: '一分钟复习。给我一段可口述的提纲和对应源码位置。',
     };
 
     // This browser module has no filesystem access. Keep suffixes in sync with sourceFile().
@@ -56,9 +54,7 @@ window.__ModuleLoader__.load({
       h('option', { value: 'experiment' }, '设计对照实验'),
       h('option', { value: 'history' }, '继续探索记录'),
       h('option', { value: 'save' }, '保存这次探索'),
-      h('option', { value: 'explain' }, file ? '讲解这个文件' : '讲解这段代码'),
-      h('option', { value: 'quiz' }, '模拟答辩'),
-      h('option', { value: 'review' }, '一分钟复习'));
+      h('option', { value: 'explain' }, file ? '讲解这个文件' : '讲解这段代码'));
     }
 
     return {

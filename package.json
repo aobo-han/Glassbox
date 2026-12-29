@@ -1,6 +1,6 @@
 {
   "name": "glassbox-research",
-  "description": "从一次操作或一组输入出发，理解自己和团队的代码怎样实现一个功能。",
+  "description": "面向 AI 时代开发者的证据优先空间调试台：按功能与 Git 变动组织源码，支持 VS Code 无界画布、附着实测、对照实验与 MCP。",
   "version": "0.5.0",
   "type": "module",
   "private": true,
@@ -9,6 +9,7 @@
   },
   "files": [
     "cli.mjs",
+    "canvas",
     "core",
     "integrations/instrument.mjs",
     "integrations/jsx-actions.mjs",
@@ -29,7 +30,6 @@
     "self": "node cli.mjs self",
     "features": "node cli.mjs features",
     "explain": "node cli.mjs explain",
-    "build:defense": "node integrations/defense/build.mjs",
     "build:vscode": "node integrations/defense/build-vscode.mjs",
     "build:cli": "node integrations/defense/build-cli.mjs",
     "build:preview": "node integrations/defense/build-preview.mjs",
@@ -40,7 +40,6 @@
     "verify:desktop": "node checks/plugins/desktop.mjs",
     "verify:cross": "node checks/plugins/cross.mjs",
     "test:plugins": "node --test checks/plugins/*.test.mjs && node checks/plugins/panel.mjs && node checks/plugins/exploration.mjs",
-    "verify:defense": "node checks/features/portable.mjs",
     "test:features": "node --test checks/features/*.test.mjs",
     "verify:features": "node checks/features/browser.mjs",
     "test:self": "node --test checks/self/*.test.mjs",

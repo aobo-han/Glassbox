@@ -47,14 +47,6 @@ try{
   const view=id=>locate('#gr-nav [data-view="'+id+'"]').click();
   const row=key=>locate('#gr-tree [data-item="'+key+'"]');
   const question=locate('#gr-question');
-  const practice=locate('#gr-practice'),preview=locate('#gr-prompt');
-  // Keep probe text off the user's clipboard and simulate a denied write on mobile.
-  await page.addInitScript(()=>{
-    Object.defineProperty(navigator,'clipboard',{value:{async writeText(text){
-      if(window.blockCopy)throw new DOMException('拒绝访问','NotAllowedError');
-      window.copied=text;
-    }}});
-  });
   const fits=async selector=>{
     const width=await locate(selector).evaluate(el=>el.scrollWidth-el.clientWidth);
     assert.ok(width<=1,selector+' 横向溢出 '+width+'px');
@@ -79,20 +71,6 @@ try{
   assert.ok(hot.some(x=>x.includes('save(id, total)')));
   assert.ok(hot.some(x=>x.includes('localStorage.setItem')));
   assert.deepEqual(await locate('#gr-editor .file strong').allTextContents(),['main.js','lib/storage.js']);
-  await locate('#gr-defense').click();
-  await practice.waitFor();
-  const prompt=await preview.inputValue();
-  assert.ok(prompt.includes(draft)&&prompt.includes('localStorage.setItem'));
-  assert.equal(await page.evaluate(()=>window.copied),undefined);
-  const revised=prompt.replace(draft,'刷新后在哪里读到？');
-  await preview.fill(revised);
-  await locate('#gr-copy').click();
-  await locate('#gr-copy-state').filter({hasText:'已复制'}).waitFor();
-  assert.equal(await page.evaluate(()=>window.copied),revised);
-  await page.keyboard.press('Escape');
-  await practice.waitFor({state:'hidden'});
-  assert.equal(await question.inputValue(),draft);
-  console.log('PASS 练习使用当前范围和问题、仅复制审阅后的内容、Esc 返回保留草稿');
   for(const v of ['arch','threads','tree']){
     await view(v);
     assert.equal(await question.inputValue(),draft);
@@ -135,22 +113,9 @@ try{
   assert.deepEqual(await locate('#gr-editor .file strong').allTextContents(),['成绩统计.cpp','score.hpp']);
   assert.deepEqual(await locate('#gr-editor .hot .ln').allTextContents(),['5','1']);
   await fits('#gr-editor');
-  await page.evaluate(()=>{window.blockCopy=true});
-  await locate('#gr-defense').click();
-  await practice.waitFor();
-  await fits('#gr-practice');
-  const cpp=await preview.inputValue();
-  assert.match(cpp,/std::cout << passed\(score\)/);
-  assert.match(cpp,/return n >= 60/);
-  assert.doesNotMatch(cpp,/localStorage|刷新后在哪里读到|return n \* 2/);
-  await locate('#gr-copy').click();
-  await locate('#gr-copy-state').filter({hasText:'手动复制'}).waitFor();
-  assert.equal(await preview.evaluate(el=>el.value.slice(el.selectionStart,el.selectionEnd)),cpp);
-  await locate('#gr-practice-close').click();
-  assert.ok(await practice.isHidden());
   assert.equal(await question.inputValue(),'');
   assert.deepEqual(errors,[]);
-  console.log('PASS 390px C++ 跨文件定位调用与定义，空草稿可练习，切换后无旧源码，复制失败可手动复制');
+  console.log('PASS 390px C++ 跨文件定位调用与定义');
 
   await page.setViewportSize({width:1366,height:900});
   await locate('#gr-project').selectOption('pool');

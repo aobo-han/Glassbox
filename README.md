@@ -1,83 +1,121 @@
 # Glassbox
 
-**AI 帮助你创造，Glassbox 帮助你理解自己的创造。**
+**面向 AI 时代开发者的证据优先空间调试台（Evidence-First Spatial Debugger）。**
 
-Glassbox 帮你看懂自己和团队写出来的代码，包括由 AI 实现的部分。你可以从熟悉的功能开始，不必先知道它写在哪个文件里。
+当代码由自己、团队或 AI Coding Agent（Claude Code / Codex / Cursor 等）快速产出时，最耗时的往往不是“写”，而是**搞清楚改动实际影响了哪条功能链路、某段逻辑到底有没有执行、以及状态从哪里写入又从哪里读回**。
 
-比如，点「保存」后页面上的数字变了。这个数字存到哪里了？关掉再打开，程序从哪里把它读回来？沿着这两次操作回到源码，你就能分清哪段代码更新了界面，哪段代码负责保存和读取。
+Glassbox 直接嵌入你的 **VS Code 主编辑区**（或独立本机守护服务 + MCP Server），把工程按**功能入口与最近 Git 变动**铺展在无界画布上：点击卡片直接中右分屏跳到真实源码，按需展开共用调用方、附着本机页面抓真实运行链路、跑单变量对照实验，并将你的画布工程批注共享给 AI Agent。
 
-## 从一个功能开始
+![Glassbox V2 无界画布](docs/glassbox-v2-canvas.png)
 
-**0.5.0 是本地预览版，尚未发布。** 在源码仓库根目录用 Node.js 24 运行 `node cli.mjs explore .` 即可试用。也可以[安装 VS Code 插件或 CLI](docs/Glassbox-Plugins.md#安装本地预览版)，或[在 Codex 和 DeepSeek Harness 里探索](docs/Glassbox-Plugins.md#在桌面助手里读代码)。
+## Glassbox 是什么，以及它不是什么
 
-- **VS Code**：打开受信任的本地工程文件夹，点活动栏的 Glassbox。可以直接描述现象，点「查找依据」；也可以搜索功能、函数或文件。展开「查看结构」核对哪些地方可能共用同一段代码。
-- **终端**：安装后在工程目录输入 `glassbox`。输入 `/关键词` 搜索，输入编号打开，直接输入问题。用 `b` 返回、`s` 看结构、`x` 选实验、`?` 看帮助、`q` 退出。
-- **Codex 和 DeepSeek Harness**：在项目对话中选择 Glassbox，直接说出你看到的现象。可以让它找出写入和读回的位置，或说「继续上次探索，告诉我哪些证据仍适用」。两款助手需要本地工具权限才能调用随包提供的引擎。
+为了避免误解，先说清楚边界：
 
-VS Code 和 CLI 默认在本机查找，无需模型。目录能识别部分 JavaScript 事件、接口和 C/C++ 函数，其他源码可按文件查看。C/C++ 还可右键「用 Glassbox 讲解」或运行 `glassbox explain 文件:行号`，沿判断和候选调用往下读。
+| 常见误判 | Glassbox 的真实定位 |
+| --- | --- |
+| “又一个 AI 套壳读代码 Prompt？” | **不是。** 核心索引、Git 改动映射、CDP 实测抓包与隔离对照实验全部在本机确定性运行，默认不调用任何大模型，也不靠 LLM 编造调用链。 |
+| “教学玩具 / 仅限内置 Demo 的展品？” | **不是。** 直接指向你正在开发的真实本地工程（VS Code 打开即用，或 `node cli.mjs daemon <你的目录>`），不需要改写项目代码或引入侵入式 SDK。 |
+| “把全仓库画成一团乱麻的静态依赖图？” | **不是。** 采用**渐进式展开（Progressive Sprouting）**：初始只呈现当前功能的 3–5 步主干卡片，需要时再向下/向上长出源码切片、Git 改动、共用方、时序或对照实验卡片。 |
+| “把静态猜想包装成运行事实？” | **绝不。** 每张节点与每条结论严格标注证据等级——`静态推导`、`已实测`、`实验验证` 或 `证据不足`；源码变更后自动将旧证据标为过期，不做无依据推断。 |
 
-### 用一个例子试试
+## 核心工作流
 
-在 Glassbox 仓库里直接问“我刚刚明明翻到第三步，为什么下次打开又回到第二步了？”：
+1. **按功能与 Git 变动切入，而不是在目录树里大海捞针**
+   - VS Code 左侧活动栏提供原生「功能树 · 无界画布」视图，自动分为**最近变动**与**全部功能**。
+   - 刚让 AI Agent 改完一批文件，或刚接手一个陌生模块，直接从「最近变动」看清哪些功能链路被波及。
+2. **主编辑区无界画布 + 中右分屏直达源码**
+   - 单击功能在 VS Code 主编辑区打开无界画布；悬停点击行内 `+` 可将多个功能**叠放到同一画布**，自动标出跨功能共用函数/接口/存储键的汇合连线。
+   - 点击任意卡片上的 `file:line` 标签，直接在中右分屏打开对应真实文件与行号并附带高亮；画布本身常驻不被覆盖。
+   - 支持框选多卡编排、撤销/重做、折叠/调整卡宽、视角历史回退（`Alt+←/→`）、命令面板（`⌘K / Ctrl+K`）与深色/浅色/跟随系统主题切换。
+3. **非侵入式附着抓包 + 单变量对照实验**
+   - **附着抓一次操作**：输入你本机已跑起来的地址，Glassbox 通过 CDP 附着单标签页，只抓取你下一次真实点击经过的前端处理函数、请求与状态变化，不接管项目启动，也不修改你自己的开发服务器。
+   - **单变量对照实验**：对确认可测的节点，在隔离临时副本中仅改变一个变量（例如还原单个 Git hunk、切换 `localStorage` 键、模拟首条接口返回 `422`、切换时区或对比 C/C++ 输入边界），用实测差异验证你的假设，而不是口头猜测。
+4. **把人类与实测的上下文共享给 AI Agent（MCP）**
+   - 运行 `node cli.mjs mcp <项目目录>` 即可作为标准 MCP Server 接入 Claude Code / Codex / Cursor 等客户端（提供功能列表、调用图、节点展开、实测链路及画布批注读写）。
+   - 在画布上双击空白或按 `N` 写下的**工程批注**自动落盘到项目根目录 `.glassbox/canvas.json`，你标注的疑点与约束可被 AI Agent 直接读取。
 
-1. 从候选「保存探索」查起。找不到时可补充按钮文字或输入 `/保存探索`。线索来自当前项目的源码，还不能说明刚才那次保存是否成功。
-2. 追问「存到哪里」「重开从哪里读回」，在 [studio/records.js](studio/records.js) 对照写入和读取。可以先预测只切换位置、不再次保存的结果，再做验证。
-3. 点「保存进度」或输入 `w`，每次新增一条。打开「探索记录」或输入 `l` 按问题筛选。同一用户在同一台电脑打开同一个项目目录，四个入口共享历史。下次点「继续上次探索」、输入 `r` 或请助手打开记录。改版后旧结果单独标记，涉及的源码变化时需复验。
+## 快速开始（30 秒试用）
 
-想核对预测，展开「验证预测」或输入 `v`，查看范围并确认后才运行。支持在原工程运行识别到的全部 `node:test` 测试，或用 GCC 在临时目录编译一个 C/C++ 入口源文件及其头文件，对比两组标准输入。临时目录不是安全沙箱，只运行可信项目。[验证示例和记录管理](docs/Glassbox-Plugins.md#验证预测)
+需要 **Node.js 24+**。当前 `0.5.0` 为本地开发预览版，可在源码仓库直接运行或打包安装：
 
-### 自己改变一个条件
+### 方式 1：VS Code 扩展（推荐）
 
-例如，刷新后页面还会显示刚才的选择吗？选中一个写入浏览器存储的按钮后，在 VS Code 选「实验方式」，在 CLI 输入 `x`，或请 Codex、DeepSeek Harness「根据这个问题设计一个对照实验」。先看 Glassbox 找到的写入位置和存储键，给出预测并确认后，才会在隔离页面里尝试保留或移除这个键，再刷新对比。结果无法复现时会说明原因。
-
-在读入单个整数的 C/C++ 程序中，也能从简单的条件判断选择一对输入。两组值均可改动。运行后可追问「这次输出和退出码分别是多少？」；换到别的功能时，旧实测不会作为新功能的证据。[实验范围和限制](docs/Glassbox-Plugins.md#对照实验)
-
-### 已发布的旧版
-
-GitHub 上的 [v0.3.0 插件](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-Code.vsix)、[v0.3.0 CLI](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/glassbox-research-0.3.0.tgz) 和 [v0.3.0 体验包](https://github.com/aobo-han/Glassbox/releases/download/v0.3.0/Glassbox-0.3.0.zip) 可用于 C/C++ 静态阅读，不包含上述新版连续探索、验证和共享进度。
-
-[插件使用说明](docs/Glassbox-Plugins.md) · [离线阅读页](docs/Glassbox-Defense.md) · [版本与下载](https://github.com/aobo-han/Glassbox/releases)
-
-## 从操作回看代码
-
-本地工作台提供了一些可以实际操作的示例。比如在「拾页」里记一次阅读进度，分别看页面显示和本地存储发生了什么变化，再重开页面，核对读回的值。
-
-在仓库根目录用 Node.js 24 运行 `node server.mjs`，打开 [本机工作台](http://127.0.0.1:43191/)。Windows 也可双击 `Start.cmd` 或 `Open-Features.cmd`。工作台的运行回看和对照实验限于已接入的项目；导入源码不会自动生成运行记录。
-
-## 从源码构建和验证
-
-<details>
-<summary>开发环境、打包和检查命令</summary>
-
-在 Git 检出的仓库根目录运行。需要 Node.js 24 和 Python 3。打包时 Windows 使用 `python`，其他系统使用 `python3`。线程池示例需要 `python` 命令。
+在仓库根目录构建并安装 VSIX（需要 VS Code 1.96+）：
 
 ```sh
+npm ci
+npm ci --prefix integrations
+npm ci --prefix plugins/vscode --ignore-scripts
+npm run build:vscode
+```
+
+在 VS Code 左侧「扩展」面板右上角点击 `⋯` → **从 VSIX 安装…** → 选择 `dist/Glassbox-Code.vsix`。重载后点击左侧活动栏的 **Glassbox** 图标即可在主编辑区打开无界画布。
+
+### 方式 2：独立本机画布服务（任意浏览器可用）
+
+```sh
+node cli.mjs daemon .
+```
+
+将 `.` 换成你的任意本地项目路径，打开终端输出的本地地址（默认 `http://127.0.0.1:43191/canvas`）即可直接体验完整无界画布。
+
+### 方式 3：作为 MCP Server 接入你的 AI Coding Agent
+
+```sh
+node cli.mjs mcp /path/to/your-project
+```
+
+### 方式 4：终端连续探索（零浏览器依赖）
+
+```sh
+node cli.mjs explore /path/to/your-project
+```
+
+输入 `/关键词` 搜索功能，输入编号查看位置，直接输入问题追问读写线索，`s` 查看共用结构，`x` 运行对照实验，`b` 返回，`q` 退出。
+
+## 技术边界与安全设计
+
+- **严格本机回环**：Daemon 仅绑定 `127.0.0.1`，所有文件读取均做 `realpath` 与工作区边界校验，拒绝路径穿越与符号链接越界。
+- **不替你“隐式执行”**：任何测试运行、浏览器附着或对照实验都必须先向你展示具体范围并经明确确认；隔离副本不是操作系统级安全沙箱，请仅在信任的本地项目上运行。
+- **多栈覆盖现状**：静态入口与读写追踪覆盖 JavaScript / TypeScript / React JSX / Vue / C / C++ 及常见前后端路由（Express / FastAPI / Spring Boot / NestJS 等）；动态元编程、复杂宏或运行时反射无法静态穷举时，Glassbox 会诚实标为 `静态推导` 或 `证据不足`。
+- **前后端契约与架构说明**：详见 [docs/Glassbox-V2-Contract.md](docs/Glassbox-V2-Contract.md) 与 [docs/Glassbox-Plugins.md](docs/Glassbox-Plugins.md)。
+
+## 从源码构建与测试
+
+<details>
+<summary>展开查看完整构建、打包与回归验证命令</summary>
+
+在仓库根目录运行（需要 Node.js 24；打包与部分多语言测试需要 Python 3 / Chromium / GCC）：
+
+```sh
+# 1. 安装依赖
 npm ci
 npx playwright-core install chromium
 npm ci --prefix integrations
 npm ci --prefix plugins/vscode --ignore-scripts
+
+# 2. 构建 VS Code 扩展 / CLI / 完整预览包
+npm run build:vscode
+npm run build:cli
 npm run build:preview
-npm run build:desktop
-npm run verify:preview
-npm run verify:cli
-npm run verify:desktop
-npm run verify:cross
+
+# 3. 运行核心与 V2 引擎测试
+node --test core/v2/*.test.mjs
 npm run test:plugins
-npm run build:defense
-npm run verify:defense
 npm run test:features
 npm run test:self
-npm run verify:features
 npm test
 ```
 
-安装包输出到 `dist/`。`build:preview` 构建 VSIX、CLI、体验包与 SHA256 清单，并检查内容。`build:desktop` 构建 Codex ZIP、Harness TGZ 和各自的校验摘要。单独构建 VS Code 插件可用 `npm run build:vscode`；原来的 `npm run build:plugins` 会构建 VS Code 和两款桌面助手。四端回归 `verify:cross` 需要 Chromium 和 g++。[插件安装验证](docs/Glassbox-Plugins.md#从源码验证)
-
-直接阅读另一个工程可运行 `node cli.mjs explore ./项目目录`。在支持的前后端工程中按 `f`，或在 VS Code 功能目录点「连续观察…」，[从页面操作跟到请求、后端和 SQLite 或 MySQL](docs/Glassbox-Plugins.md#连续观察从页面到数据库)。用 `node cli.mjs features .` 列出当前工程的功能；省略路径会展示内置示例「拾页」。`node cli.mjs self contrast` 用 Glassbox 自身的记录做一次对照实验。工作台内的「问 Codex」需要已登录的 Codex CLI。
+安装包输出至 `dist/`（已被 `.gitignore` 忽略，不污染工作区）。更多 CLI 与桌面助手集成细节见 [docs/Glassbox-Plugins.md](docs/Glassbox-Plugins.md)。
 
 </details>
 
+## 历史版本
+
+早期只覆盖 C/C++ 静态阅读的 [v0.3.0 发布包](https://github.com/aobo-han/Glassbox/releases) 仅作归档参考，不包含上述 V2 无界画布、Git 变动映射、MCP 服务及跨栈实测能力。
+
 ## 许可证
 
-Glassbox 采用 [MIT](LICENSE)。第三方材料各自适用原许可证：[Acorn](studio/importer/acorn-LICENSE.txt)、[Vue Devtools](integrations/vue/DEVTOOLS-LICENSE.txt)、[跳跃游戏示例](lab/upstream/LICENSE)。
-
+Glassbox 主体采用 [MIT](LICENSE) 许可证。第三方组件各自遵循其原始许可证：[Acorn](studio/importer/acorn-LICENSE.txt)、[Vue Devtools](integrations/vue/DEVTOOLS-LICENSE.txt)、[跳跃游戏测试夹具](lab/upstream/LICENSE)。

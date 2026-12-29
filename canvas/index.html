@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Glassbox · 无界画布</title>
+<link rel="icon" href="/glassbox/mark.svg">
+<link rel="stylesheet" href="/canvas/styles/tokens.css">
+<link rel="stylesheet" href="/canvas/styles/canvas.css">
+<script type="module" src="/canvas/app.js"></script>
+</head>
+<body>
+  <!-- 100% Full-viewport infinite spatial canvas -->
+  <div id="stage" class="stage" tabindex="0" aria-label="Glassbox 无界画布">
+    <canvas id="gridCanvas" class="grid-canvas" aria-hidden="true"></canvas>
+    <div id="world" class="world">
+      <svg id="edgeLayer" class="edge-layer" aria-hidden="true">
+        <defs>
+          <marker id="arrow-observed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="var(--tier-observed)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+          <marker id="arrow-static" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="var(--edge-static)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+          <marker id="arrow-shared" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+            <path d="M 1 1.5 L 8.5 5 L 1 8.5" fill="none" stroke="var(--tier-diff)" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+          </marker>
+        </defs>
+        <g id="edgesGroup"></g>
+      </svg>
+      <div id="nodeLayer" class="node-layer" role="region" aria-label="画布节点"></div>
+    </div>
+  </div>
+
+  <!-- Top-left floating specular glass capsule (open canvas by default!) -->
+  <div class="tb tb-left">
+    <div class="glass cap cap-brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span id="projectName" class="brand-title">Glassbox</span>
+      <span class="cap-sep" aria-hidden="true"></span>
+      <button id="toggleDrawer" class="cap-btn" type="button" aria-expanded="false" aria-controls="sidebar" title="展开/收起功能目录 (B)">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+        <span>功能</span>
+        <span id="topCountAll" class="cap-badge">0</span>
+      </button>
+      <button id="toggleDiffDrawer" class="cap-btn" type="button" title="查看最近 Git 变动影响的功能">
+        <span class="dot-amber" aria-hidden="true"></span>
+        <span>变动</span>
+        <span id="topCountDiff" class="cap-badge is-amber">0</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Top-center concise glass summary capsule -->
+  <div id="summaryBar" class="tb tb-mid" hidden>
+    <div class="glass cap cap-summary">
+      <span id="summaryFeature" class="summary-feature"></span>
+      <span class="cap-sep" aria-hidden="true"></span>
+      <span id="summaryText" class="summary-text"></span>
+      <button id="resetBranchBtn" class="cap-chip" type="button" hidden title="收起所有已展开的子卡片">收起分支</button>
+    </div>
+  </div>
+
+  <!-- Top-right floating glass controls -->
+  <div class="tb tb-right">
+    <div class="glass cap cap-actions">
+      <button id="attachBtn" class="cap-btn" type="button" title="附着到本地运行中的页面">
+        <span id="attachDot" class="status-dot"></span>
+        <span id="attachLabel" class="attach-short">附着页面</span>
+      </button>
+      <button id="captureBtn" class="cap-btn is-accent" type="button" title="抓取本地浏览器中的下一次真实点击">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+        <span>抓一次操作</span>
+      </button>
+      <span class="cap-sep" aria-hidden="true"></span>
+      <div class="theme-segment" role="group" aria-label="外观主题">
+        <button data-theme-choice="dark" aria-pressed="true" type="button" title="深色模式">深色</button>
+        <button data-theme-choice="light" aria-pressed="false" type="button" title="浅色模式">浅色</button>
+        <button data-theme-choice="system" aria-pressed="false" type="button" title="跟随系统">自动</button>
+      </div>
+      <button id="accentBtn" class="cap-icon-btn" type="button" aria-expanded="false" title="切换强调色系" aria-label="切换强调色系">
+        <span style="width:12px;height:12px;border-radius:4px;background:var(--accent);display:block"></span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Accent seed popover -->
+  <div id="accentPopover" class="glass accent-popover" hidden role="group" aria-label="选择强调色">
+    <button class="swatch-btn" data-accent-choice="emerald" aria-pressed="true" style="background:oklch(0.72 0.135 166)" title="松绿（默认）"></button>
+    <button class="swatch-btn" data-accent-choice="cobalt" aria-pressed="false" style="background:oklch(0.72 0.135 252)" title="钴蓝"></button>
+    <button class="swatch-btn" data-accent-choice="indigo" aria-pressed="false" style="background:oklch(0.72 0.135 288)" title="靛紫"></button>
+    <button class="swatch-btn" data-accent-choice="amber" aria-pressed="false" style="background:oklch(0.78 0.14 76)" title="琥珀"></button>
+    <button class="swatch-btn" data-accent-choice="coral" aria-pressed="false" style="background:oklch(0.72 0.155 24)" title="绯红"></button>
+    <button class="swatch-btn" data-accent-choice="mono" aria-pressed="false" style="background:oklch(0.72 0.006 258)" title="石墨"></button>
+  </div>
+
+  <!-- Sleek slide-out glass Feature & Diff Drawer (tucked cleanly out of the way when closed) -->
+  <aside id="sidebar" class="glass drawer is-collapsed" aria-label="功能与变动目录">
+    <div class="drawer-head">
+      <div class="drawer-title-group">
+        <span class="drawer-title">项目功能树</span>
+        <span id="projectMeta" class="project-meta">main</span>
+      </div>
+      <button id="collapseSidebar" class="icon-btn" type="button" title="收起目录 (B)" aria-label="收起目录">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <div class="sidebar-search">
+      <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="featureSearch" type="search" placeholder="筛选功能、函数或文件…" aria-label="筛选功能或文件" autocomplete="off">
+      <kbd class="kbd-hint">⌘K</kbd>
+    </div>
+
+    <div class="filter-tabs" role="tablist" aria-label="功能筛选">
+      <button class="filter-tab" role="tab" data-filter="all" aria-selected="true" type="button">全部 <span id="countAll" class="tab-count">0</span></button>
+      <button class="filter-tab" role="tab" data-filter="diff" aria-selected="false" type="button"><span class="dot-amber" aria-hidden="true"></span>最近变动 <span id="countDiff" class="tab-count">0</span></button>
+    </div>
+
+    <ul id="featureList" class="feature-list" role="listbox" aria-label="功能列表"></ul>
+
+    <div class="drawer-foot">
+      <span id="dataSourceBadge" class="source-badge">已连接本机 V2 引擎</span>
+      <label class="pin-toggle"><input id="pinDrawer" type="checkbox"><span>固定侧栏</span></label>
+    </div>
+  </aside>
+
+  <!-- Marquee box, contextual floating selection bar, and citation return pill -->
+  <div id="marqueeBox" class="marquee-box" hidden></div>
+  <div id="selectionBar" class="glass selection-bar" hidden role="toolbar" aria-label="选中卡片操作"></div>
+  <button id="returnPill" class="glass return-pill" type="button" hidden>
+    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+    <span id="returnPillText">返回出发处</span>
+  </button>
+
+  <!-- Bottom-center floating specular glass tool tray -->
+  <div class="glass dock" role="toolbar" aria-label="画布工具">
+    <div class="dock-group" role="group" aria-label="撤销与重做">
+      <button id="undoBtn" class="dock-btn" type="button" disabled title="撤销 (Ctrl+Z)" aria-label="撤销">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+      </button>
+      <button id="redoBtn" class="dock-btn" type="button" disabled title="重做 (Ctrl+Shift+Z)" aria-label="重做">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></svg>
+      </button>
+    </div>
+    <span class="cap-sep" aria-hidden="true"></span>
+    <div class="dock-group" role="group" aria-label="交互模式">
+      <button id="toolSelect" class="dock-btn" data-tool="select" aria-pressed="true" type="button" title="选择与拖拽卡片 (V)">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="m4 4 7.07 17 2.51-7.39L21 11.07z"/></svg>
+      </button>
+      <button id="toolMarquee" class="dock-btn" data-tool="marquee" aria-pressed="false" type="button" title="框选多张卡片 (R 或 Shift+拖拽空白)">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 2"><rect x="4" y="4" width="16" height="16" rx="2"/></svg>
+      </button>
+      <button id="toolHand" class="dock-btn" data-tool="hand" aria-pressed="false" type="button" title="拖动画布 (H 或按住空格)">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M18 11V6a2 2 0 0 0-4 0v4"/><path d="M14 10V4a2 2 0 0 0-4 0v6"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+      </button>
+    </div>
+    <span class="cap-sep" aria-hidden="true"></span>
+    <button id="addNoteBtn" class="dock-btn dock-text-btn" type="button" title="在画布上新建工程批注 (N，或双击空白画布)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+      <span>批注</span>
+    </button>
+    <button id="tidyLayout" class="dock-btn dock-text-btn" type="button" title="自动整理画布布局 (L)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="13" width="7" height="7" rx="1.5"/><rect x="14" y="13" width="7" height="7" rx="1.5"/></svg>
+      <span>整理</span>
+    </button>
+    <button id="gridStyleBtn" class="dock-btn dock-text-btn" type="button" title="切换画布底纹（点阵 / 细格 / 极简）">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><circle cx="6" cy="6" r="1.2"/><circle cx="12" cy="6" r="1.2"/><circle cx="18" cy="6" r="1.2"/><circle cx="6" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="18" cy="12" r="1.2"/><circle cx="6" cy="18" r="1.2"/><circle cx="12" cy="18" r="1.2"/><circle cx="18" cy="18" r="1.2"/></svg>
+      <span id="gridStyleLabel">点阵</span>
+    </button>
+    <button id="toggleMinimap" class="dock-btn" type="button" aria-pressed="false" title="显示/隐藏缩略图 (M)">
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><rect x="12" y="11" width="6" height="5" rx="1"/></svg>
+    </button>
+    <span class="cap-sep" aria-hidden="true"></span>
+    <button id="openPalette" class="dock-btn dock-text-btn" type="button" title="打开命令面板 (⌘K / Ctrl+K)">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <span>跳转</span>
+      <kbd class="dock-kbd">⌘K</kbd>
+    </button>
+  </div>
+
+  <!-- Bottom-right Material 3 / Apple glass zoom pill + optional minimap -->
+  <div class="zoom-stack">
+    <div id="minimapWrap" class="glass minimap-wrap" hidden aria-label="画布缩略图">
+      <canvas id="minimap" width="168" height="106"></canvas>
+    </div>
+    <div class="glass cap cap-zoom" role="group" aria-label="缩放与视角历史">
+      <button id="viewBack" class="cap-icon-btn" type="button" disabled title="返回上一视角 (Alt+←)" aria-label="返回上一视角">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+      </button>
+      <button id="viewForward" class="cap-icon-btn" type="button" disabled title="前进到下一视角 (Alt+→)" aria-label="前进到下一视角">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+      </button>
+      <span class="cap-sep" aria-hidden="true"></span>
+      <button id="zoomOut" class="cap-icon-btn" type="button" title="缩小 (-)" aria-label="缩小">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><path d="M5 12h14"/></svg>
+      </button>
+      <button id="zoomReset" class="zoom-readout" type="button" title="重置为 100% (1)">100%</button>
+      <button id="zoomIn" class="cap-icon-btn" type="button" title="放大 (+)" aria-label="放大">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+      <span class="cap-sep" aria-hidden="true"></span>
+      <button id="fitView" class="cap-icon-btn" type="button" title="居中适应全部卡片 (0)" aria-label="适应屏幕">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- Command Palette (Cmd/Ctrl + K) -->
+  <dialog id="paletteDialog" class="palette-dialog" aria-label="命令面板">
+    <div class="glass palette-box">
+      <div class="palette-input-row">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input id="paletteInput" type="text" placeholder="搜索功能、画布节点、动作或快捷键…" autocomplete="off" spellcheck="false">
+        <kbd class="kbd-hint">ESC</kbd>
+      </div>
+      <ul id="paletteList" class="palette-list" role="listbox"></ul>
+    </div>
+  </dialog>
+
+  <!-- Lightweight Attach popover dialog -->
+  <dialog id="attachDialog" class="attach-dialog" aria-label="附着本地运行服务">
+    <form id="attachForm" class="glass attach-box" method="dialog">
+      <div class="attach-head">
+        <h3>附着到运行中的本地页面</h3>
+        <button id="attachClose" class="icon-btn" type="button" aria-label="关闭">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <p class="attach-desc">输入你已经跑起来的本地地址。Glassbox 只抓操作证据与局部快照，不接管你的项目启动。</p>
+      <label class="field-label">
+        <span>本地地址</span>
+        <input id="attachUrl" type="url" placeholder="http://localhost:3000" value="http://localhost:3000" required>
+      </label>
+      <div class="attach-actions">
+        <button id="attachDisconnect" class="btn-ghost" type="button" hidden>断开连接</button>
+        <button class="btn-primary" type="submit">连接并待命</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Subtle non-blocking toast -->
+  <div id="toast" class="glass toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

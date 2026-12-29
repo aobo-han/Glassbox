@@ -12,6 +12,7 @@ const port = Number(process.env.GLASSBOX_PORT||43191);
 if(!Number.isInteger(port)||port<1024||port>65535)throw Error('无效的工作台端口');
 const host = '127.0.0.1:'+port;
 const base = new URL('./', import.meta.url);
+let canvasDaemon;
 const read = path => readFileSync(new URL(path,base), 'utf8').replaceAll('\r\n','\n');
 registerHooks({
   load(url, ctx, next) {
@@ -29,6 +30,14 @@ const files = new Set(['index.html','web/page.js','web/login.js','web/api.js','w
 const types={html:'text/html',css:'text/css',js:'text/javascript',svg:'image/svg+xml',json:'application/json'};
 const assets=/^(?:studio\/(?:[\w-]+\/)*[\w-]+\.(?:html|js|css|svg)|lab\/(?:adapter\.js|probe\.js|replay\.js|probe-game\.js|recorded-input\.json))$/;
 function serve(req,res){
+  if(/^\/(?:api\/v2|canvas)(?:\/|\?|$)/.test(req.url)){
+    canvasDaemon??=import('./core/v2/daemon.mjs').then(({createDaemon})=>
+      createDaemon(process.env.GLASSBOX_FEATURE_ROOT||process.cwd()));
+    return canvasDaemon.then(daemon=>daemon.handle(req,res)).catch(()=>{
+      res.writeHead(500,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store'});
+      res.end(JSON.stringify({error:{code:'V2_UNAVAILABLE',message:'无法打开本机工程目录。'}}));
+    });
+  }
   const send=(status,data,type='application/json')=>{
     res.writeHead(status,{'Content-Type':type+'; charset=utf-8'});
     res.end(type==='application/json'?JSON.stringify(data):data);
@@ -175,6 +184,7 @@ const server=createServer((req,res)=>{try{serve(req,res)}catch{res.writeHead(500
   .listen(port,'127.0.0.1',()=>console.log('Glassbox  ·  http://'+host+'/  (Ctrl+C to stop)'));
 for(const signal of ['SIGINT','SIGTERM'])process.once(signal,async()=>{
   server.close();
+  if(canvasDaemon)await canvasDaemon.then(daemon=>daemon.close()).catch(()=>{});
   await closeSessions();
   // Let the last SQL runtime finish its normal shutdown before Node exits.
   server.closeAllConnections();

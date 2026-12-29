@@ -1,6 +1,11 @@
-# 用 VS Code、命令行和桌面助手探索项目
+# 用 VS Code、无界画布、MCP 与命令行探索项目
 
-下文介绍 **0.5.0 本地预览版，尚未发布**。从功能名、按钮文字或函数入手，按位置核对源码；有适合运行的项目时，先预测，再查看实测结果。
+下文介绍 **0.5.0 本地预览版**。Glassbox 提供四种互补入口，共享同一套本机证据引擎：
+
+- **VS Code 扩展（推荐）**：左侧活动栏提供原生「功能树 · 无界画布」与「功能探索」，单击功能在主编辑区打开无界画布，点击卡片 `file:line` 直接中右分屏跳到真实源码，点击行内 `+` 叠放多条功能链路对比共用位置。
+- **本机无界画布服务（Daemon）**：在任意工程根目录运行 `node cli.mjs daemon .`（或安装 CLI 后运行 `glassbox daemon .`），即可在浏览器打开本机无界画布（`http://127.0.0.1:43191/canvas`），所有画布坐标与工程批注持久化至 `.glassbox/canvas.json`。
+- **MCP Server**：运行 `node cli.mjs mcp .`（或 `glassbox mcp .`）以 stdio 方式接入 Claude Code / Codex / Cursor 等 AI Coding Agent，暴露功能目录、调用图、节点展开与画布批注。
+- **终端连续探索（CLI）**：运行 `node cli.mjs explore .` 或 `glassbox`，纯终端查依据、看结构、跑对照实验。
 
 ## 安装本地预览版
 
@@ -195,7 +200,7 @@ GitHub 的 [v0.3.0 VSIX](https://github.com/aobo-han/Glassbox/releases/download/
 
 回到自己的项目，新建本地对话，输入 `@` 并搜索 **Glassbox**。要看指定文件，可以附上文件或说明相对路径与行号。
 
-[Codex 插件目录](https://developers.openai.com/plugins/build/plugins) · [本地插件链接](https://learn.chatgpt.com/docs/app/commands) · [离线阅读与单项目技能](Glassbox-Defense.md)
+[Codex 插件目录](https://developers.openai.com/plugins/build/plugins) · [本地插件链接](https://learn.chatgpt.com/docs/app/commands)
 
 ### 试一次跨端探索
 
@@ -206,7 +211,7 @@ GitHub 的 [v0.3.0 VSIX](https://github.com/aobo-han/Glassbox/releases/download/
 
 ## 从源码验证
 
-按 [README](../README.md#从源码构建和验证) 安装依赖并构建。桌面助手共用 [技能模板](../integrations/defense/desktop.md) 和 [本地探索入口](../integrations/defense/explore.mjs)。单项目离线版仍使用独立的只读技能。
+按 [README](../README.md#从源码构建和验证) 安装依赖并构建。桌面助手共用 [技能模板](../integrations/defense/desktop.md) 和 [本地探索入口](../integrations/defense/explore.mjs)。
 
 - `npm run build:preview`：从当前检出重建两个安装包，再组装体验包并核对版本、文件和 SHA256。新增运行模块需先纳入 Git。清单为 `dist/Glassbox-0.5.0.sha256`，可在构建目录用 `npm run verify:preview` 复核。
 

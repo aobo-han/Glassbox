@@ -1,0 +1,219 @@
+/* Glassbox V2 · Material 3 + Apple Precision Spatial Design Tokens
+   Velvety charcoal-slate dark surface & crisp studio-white light surface,
+   tactile 2px physical-tile card lip, and specular rim-lit glass capsules. */
+
+:root {
+  --font-sans: "Google Sans Flex Variable", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", system-ui, sans-serif;
+  --font-mono: "SF Mono", "JetBrains Mono", "Cascadia Code", Consolas, "PingFang SC", monospace;
+
+  /* Z-index semantic scale */
+  --z-canvas: 1;
+  --z-edges: 2;
+  --z-nodes: 3;
+  --z-hud: 20;
+  --z-drawer: 26;
+  --z-toast: 40;
+  --z-dialog: 50;
+
+  /* Radii */
+  --radius-xs: 6px;
+  --radius-sm: 9px;
+  --radius-md: 12px;
+  --radius-card: 14px;
+  --radius-pill: 999px;
+
+  /* Material 3 emphasized easing */
+  --ease-m3: cubic-bezier(0.2, 0, 0, 1);
+  --dur-fast: 140ms;
+  --dur-mid: 240ms;
+}
+
+/* Dark theme (default — velvety Material 3 slate, never harsh dead black) */
+:root,
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg-canvas: oklch(0.190 0.008 258);          /* ~ rgb(23, 26, 31) */
+  --bg-surface: oklch(0.224 0.009 258);         /* ~ rgb(30, 33, 39) */
+  --bg-surface-elevated: oklch(0.246 0.010 258);/* ~ rgb(35, 39, 46) */
+  --bg-surface-recessed: oklch(0.172 0.007 258);/* ~ rgb(19, 21, 26) */
+  --bg-hover: rgba(255, 255, 255, 0.075);
+  --bg-active: rgba(255, 255, 255, 0.12);
+
+  /* Specular rim-lit floating glass (Apple + M3 hybrid) */
+  --glass-bg: oklch(0.245 0.010 258 / 0.68);
+  --glass-shadow: 0 6px 16px rgba(0, 0, 0, 0.44), inset 0 0 0 0.5px rgba(255, 255, 255, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.11);
+
+  --border-hairline: oklch(0.335 0.010 258);    /* ~ rgb(68, 72, 80) */
+  --border-lip: oklch(0.300 0.010 258 / 0.78);  /* 2px tactile card bottom lip */
+  --border-strong: oklch(0.42 0.012 258);
+  --border-subtle: oklch(0.275 0.009 258);
+
+  --ink-primary: oklch(0.955 0.005 258);
+  --ink-secondary: oklch(0.775 0.009 258);
+  --ink-muted: oklch(0.625 0.009 258);
+
+  /* Refined Emerald-Teal primary accent (Glassbox DNA) + M3 Cobalt secondary */
+  --accent: oklch(0.74 0.135 166);
+  --accent-ink: oklch(0.14 0.015 166);
+  --accent-soft: oklch(0.74 0.135 166 / 0.15);
+  --accent-halo: oklch(0.74 0.135 166 / 0.24);
+  --accent-border: oklch(0.74 0.135 166 / 0.52);
+
+  --tier-observed: oklch(0.74 0.135 166);
+  --tier-observed-bg: oklch(0.74 0.135 166 / 0.14);
+  --tier-static: oklch(0.77 0.115 252);         /* M3 soft sky-cobalt */
+  --tier-static-bg: oklch(0.77 0.115 252 / 0.15);
+  --tier-diff: oklch(0.80 0.135 76);
+  --tier-diff-bg: oklch(0.80 0.135 76 / 0.16);
+  --tier-conflict: oklch(0.71 0.175 24);
+  --tier-conflict-bg: oklch(0.71 0.175 24 / 0.16);
+  --tier-unverified: oklch(0.66 0.01 258);
+  --tier-unverified-bg: oklch(0.66 0.01 258 / 0.14);
+
+  --edge-static: oklch(0.56 0.04 252 / 0.62);
+  --grid-minor: rgba(255, 255, 255, 0.075);
+  --grid-major: rgba(255, 255, 255, 0.165);
+  --grid-line: rgba(255, 255, 255, 0.05);
+  --guide-line: oklch(0.74 0.135 166 / 0.7);
+
+  /* Syntax colors */
+  --syn-kw: oklch(0.76 0.135 312);
+  --syn-fn: oklch(0.78 0.115 250);
+  --syn-str: oklch(0.78 0.12 148);
+  --syn-num: oklch(0.80 0.13 76);
+  --syn-com: oklch(0.58 0.01 258);
+
+  --diff-add-bg: oklch(0.74 0.14 155 / 0.15);
+  --diff-add-ink: oklch(0.80 0.14 155);
+  --diff-del-bg: oklch(0.70 0.17 24 / 0.15);
+  --diff-del-ink: oklch(0.77 0.16 24);
+
+  /* Physical paper/tile card shadow + lifted selection shadow */
+  --card-shadow: 0 0 0 1px var(--border-hairline), 0 2px 0 var(--border-lip);
+  --card-shadow-hover: 0 0 0 1px var(--border-strong), 0 2px 0 var(--border-hairline);
+  --card-shadow-selected: 0 0 0 1.5px var(--accent), 0 6px 18px rgba(0, 0, 0, 0.36);
+  --card-shadow-drag: 0 0 0 1.5px var(--accent), 0 12px 28px rgba(0, 0, 0, 0.48);
+}
+
+/* Light theme (Apple Freeform + M3 pure studio daylight) */
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg-canvas: oklch(0.985 0.002 258);          /* crisp studio white */
+  --bg-surface: oklch(1 0 0);
+  --bg-surface-elevated: oklch(1 0 0);
+  --bg-surface-recessed: oklch(0.962 0.004 258);
+  --bg-hover: rgba(15, 23, 42, 0.055);
+  --bg-active: rgba(15, 23, 42, 0.095);
+
+  --glass-bg: oklch(0.996 0.002 258 / 0.72);
+  --glass-shadow: 0 6px 14px rgba(15, 23, 42, 0.10), inset 0 0 0 0.5px rgba(255, 255, 255, 0.85), inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 0 0 1px rgba(15, 23, 42, 0.07);
+
+  --border-hairline: oklch(0.845 0.008 258);    /* ~ rgb(196, 198, 208) */
+  --border-lip: oklch(0.815 0.008 258 / 0.75);
+  --border-strong: oklch(0.725 0.010 258);
+  --border-subtle: oklch(0.905 0.006 258);
+
+  --ink-primary: oklch(0.18 0.008 258);
+  --ink-secondary: oklch(0.41 0.010 258);
+  --ink-muted: oklch(0.52 0.010 258);
+
+  --accent: oklch(0.46 0.115 166);
+  --accent-ink: oklch(0.99 0 0);
+  --accent-soft: oklch(0.46 0.115 166 / 0.11);
+  --accent-halo: oklch(0.46 0.115 166 / 0.18);
+  --accent-border: oklch(0.46 0.115 166 / 0.45);
+
+  --tier-observed: oklch(0.45 0.12 162);
+  --tier-observed-bg: oklch(0.45 0.12 162 / 0.11);
+  --tier-static: oklch(0.46 0.115 256);         /* M3 refined indigo-blue */
+  --tier-static-bg: oklch(0.46 0.115 256 / 0.11);
+  --tier-diff: oklch(0.56 0.145 68);
+  --tier-diff-bg: oklch(0.68 0.15 75 / 0.16);
+  --tier-conflict: oklch(0.53 0.19 25);
+  --tier-conflict-bg: oklch(0.53 0.19 25 / 0.11);
+  --tier-unverified: oklch(0.48 0.01 258);
+  --tier-unverified-bg: oklch(0.48 0.01 258 / 0.10);
+
+  --edge-static: oklch(0.55 0.06 256 / 0.52);
+  --grid-minor: rgba(15, 23, 42, 0.085);
+  --grid-major: rgba(15, 23, 42, 0.17);
+  --grid-line: rgba(15, 23, 42, 0.06);
+  --guide-line: oklch(0.46 0.115 166 / 0.7);
+
+  --syn-kw: oklch(0.47 0.17 310);
+  --syn-fn: oklch(0.44 0.14 254);
+  --syn-str: oklch(0.43 0.13 150);
+  --syn-num: oklch(0.50 0.14 60);
+  --syn-com: oklch(0.54 0.01 258);
+
+  --diff-add-bg: oklch(0.52 0.14 155 / 0.12);
+  --diff-add-ink: oklch(0.38 0.13 155);
+  --diff-del-bg: oklch(0.55 0.18 25 / 0.11);
+  --diff-del-ink: oklch(0.46 0.18 25);
+
+  --card-shadow: 0 0 0 1px var(--border-hairline), 0 2px 0 var(--border-lip);
+  --card-shadow-hover: 0 0 0 1px var(--border-strong), 0 2px 0 var(--border-hairline);
+  --card-shadow-selected: 0 0 0 1.5px var(--accent), 0 6px 18px rgba(15, 23, 42, 0.12);
+  --card-shadow-drag: 0 0 0 1.5px var(--accent), 0 12px 26px rgba(15, 23, 42, 0.18);
+}
+
+/* Circular View Transition ripple for theme switch */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+::view-transition-new(root) {
+  z-index: 999;
+}
+
+/* Dynamic M3-inspired developer accent seeds (restrained OKLCH) */
+:root[data-theme="dark"][data-accent="cobalt"] {
+  --accent: oklch(0.75 0.13 252); --accent-ink: oklch(0.14 0.02 252);
+  --accent-soft: oklch(0.75 0.13 252 / 0.15); --accent-border: oklch(0.75 0.13 252 / 0.52);
+}
+:root[data-theme="light"][data-accent="cobalt"] {
+  --accent: oklch(0.47 0.145 256); --accent-ink: oklch(0.99 0 0);
+  --accent-soft: oklch(0.47 0.145 256 / 0.11); --accent-border: oklch(0.47 0.145 256 / 0.45);
+}
+:root[data-theme="dark"][data-accent="indigo"] {
+  --accent: oklch(0.74 0.135 288); --accent-ink: oklch(0.14 0.02 288);
+  --accent-soft: oklch(0.74 0.135 288 / 0.15); --accent-border: oklch(0.74 0.135 288 / 0.52);
+}
+:root[data-theme="light"][data-accent="indigo"] {
+  --accent: oklch(0.48 0.155 286); --accent-ink: oklch(0.99 0 0);
+  --accent-soft: oklch(0.48 0.155 286 / 0.11); --accent-border: oklch(0.48 0.155 286 / 0.45);
+}
+:root[data-theme="dark"][data-accent="amber"] {
+  --accent: oklch(0.79 0.14 76); --accent-ink: oklch(0.16 0.02 76);
+  --accent-soft: oklch(0.79 0.14 76 / 0.15); --accent-border: oklch(0.79 0.14 76 / 0.52);
+}
+:root[data-theme="light"][data-accent="amber"] {
+  --accent: oklch(0.55 0.145 66); --accent-ink: oklch(0.99 0 0);
+  --accent-soft: oklch(0.55 0.145 66 / 0.12); --accent-border: oklch(0.55 0.145 66 / 0.45);
+}
+:root[data-theme="dark"][data-accent="coral"] {
+  --accent: oklch(0.73 0.155 24); --accent-ink: oklch(0.15 0.02 24);
+  --accent-soft: oklch(0.73 0.155 24 / 0.15); --accent-border: oklch(0.73 0.155 24 / 0.52);
+}
+:root[data-theme="light"][data-accent="coral"] {
+  --accent: oklch(0.52 0.175 24); --accent-ink: oklch(0.99 0 0);
+  --accent-soft: oklch(0.52 0.175 24 / 0.11); --accent-border: oklch(0.52 0.175 24 / 0.45);
+}
+:root[data-theme="dark"][data-accent="mono"] {
+  --accent: oklch(0.86 0.005 258); --accent-ink: oklch(0.14 0.005 258);
+  --accent-soft: oklch(0.86 0.005 258 / 0.14); --accent-border: oklch(0.86 0.005 258 / 0.48);
+}
+:root[data-theme="light"][data-accent="mono"] {
+  --accent: oklch(0.24 0.008 258); --accent-ink: oklch(0.99 0 0);
+  --accent-soft: oklch(0.24 0.008 258 / 0.10); --accent-border: oklch(0.24 0.008 258 / 0.42);
+}
+
+/* Smooth animated angle for active Reading Light border sweep */
+@property --glow-angle {
+  syntax: "<angle>";
+  initial-value: 0deg;
+  inherits: false;
+}

@@ -6,7 +6,6 @@ import {reader,blocks} from './reader.js';
 import {architecture,threads} from './diagrams.js';
 import {renderArchitecture} from './architecture.js';
 import {askScope,scopePayload} from './chat.js';
-import {defensePrompt} from './defense.js';
 import {workspacePanel,workspaceBar,workspaceEvidence} from './workspace-ui.js';
 
 let active=false;
@@ -21,7 +20,7 @@ export async function showFeatures(host){
  if(active)return;
  active=true;
  const ui=createShell(),{$,reset,dialog}=ui;
- const input=$('question'),practice=$('practice'),preview=$('prompt'),copyState=$('copy-state');
+ const input=$('question');
  let s,alive=true,unwatch,busy,serial=0;
  const loaded=new Map([[host.project.id,host.project]]);
  const endpoint='/api/studio/features/workspace';
@@ -43,7 +42,7 @@ export async function showFeatures(host){
    if(!alive)return;
    alive=false;active=false;unwatch?.();busy?.abort();
    if(s){s.draft=input.value;s.controller?.abort()}
-   practice.close();dialog.close();dialog.remove();
+   dialog.close();dialog.remove();
  }
 
 
@@ -65,7 +64,7 @@ export async function showFeatures(host){
  }
  dialog.oncancel=e=>{e.preventDefault();close()};
  dialog.onkeydown=e=>{
-   if(e.key!=='Escape'||e.isComposing||practice.open||e.defaultPrevented)return;
+   if(e.key!=='Escape'||e.isComposing||e.defaultPrevented)return;
    if(!$('rename').hidden){e.preventDefault();cancelRename()}
    else if(!$('actions').hidden){e.preventDefault();toggleAdd(false);$('add').focus()}
  };
@@ -105,7 +104,6 @@ export async function showFeatures(host){
        }
      }
    }
-   practice.close();
    if(s){s.draft=input.value;s.controller?.abort()}
    busy?.abort();busy=null;
    loaded.set(p.id,p);s=next;cache.delete(key(p));cache.set(key(p),s);
@@ -380,19 +378,11 @@ export async function showFeatures(host){
    $('send').querySelector('span').textContent=busy?'停止':act==='ask'?'问 Codex':act==='test'?'运行':act?'切换':'发送';
    if(s)s.draft=input.value;
  };
- function queryScope({practiceOnly=false}={}){
+ function queryScope(){
    const [f,j,k]=s.path;
    const items=s.item?.detached?[s.item]:f===undefined?s.features.flatMap(flatten):j===undefined?flatten(s.features[f]):
      k===undefined?s.features[f].groups[j].items:[s.item,...blocks(s)];
    const request={project:s.project,scope:scope(s),items,question:input.value.trim()};
-   // A shared rehearsal contains only the selected blocks. In-app follow-ups
-   // can also use the enclosing feature, recent turns and local observations.
-   if(practiceOnly){
-     if(s.ref&&s.item?.file===s.ref.file&&s.item.start<=s.ref.line&&s.ref.line<=s.item.end){
-       request.items=[{...s.item,focus:s.ref.line},...items];
-     }
-     return request;
-   }
    if(k!==undefined)items.push(...flatten(s.features[f]));
    let rows=f===undefined?s.tests:rowsOf(s);
    if(s.view==='code'||s.view==='threads')rows=rows[s.t]?[rows[s.t]]:[];
@@ -405,29 +395,6 @@ export async function showFeatures(host){
    });
    return {...request,history:s.history,evidence};
  }
- $('defense').onclick=()=>{
-   try{
-     preview.value=defensePrompt(queryScope({practiceOnly:true}));
-     message('');copyState.textContent='';
-     practice.showModal();
-     preview.scrollTop=0;
-   }catch(e){warn(e)}
- };
- $('practice-close').onclick=()=>practice.close();
- practice.onclose=()=>{if(!practice.open)preview.value=''};
- preview.oninput=()=>{copyState.textContent=''};
- $('copy').onclick=async()=>{
-   const text=preview.value;
-   if(!text.trim()){copyState.textContent='请先填写练习内容。';return}
-   try{
-     await navigator.clipboard.writeText(text);
-     if(practice.open&&preview.value===text)copyState.textContent='已复制，粘贴到助手里开始练习。';
-   }catch{
-     if(!practice.open||preview.value!==text)return;
-     preview.focus();preview.select();
-     copyState.textContent='已选中全文，请手动复制。';
-   }
- };
  $('chat').onsubmit=async e=>{
    e.preventDefault();if(!s)return;
    if(busy){busy.abort();return}

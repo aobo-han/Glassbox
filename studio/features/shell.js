@@ -73,7 +73,6 @@ export function createShell(){
       <i data-glyph="message"></i>
       <span id="gr-context" class="sr-only"></span>
       <input id="gr-question" title="直接提问，或输入「画架构图」「转成线程图」" aria-label="向当前项目、目录或代码提问" aria-describedby="gr-context" maxlength="600" autocomplete="off">
-      <button type="button" id="gr-defense" aria-haspopup="dialog" aria-controls="gr-practice" title="预览提问和相关源码，复制到 DeepSeek Harness 或 Codex">答辩练习</button>
       <button type="submit" id="gr-send"><span>发送</span><i data-glyph="arrow-up" aria-hidden="true"></i></button>
     </div>
     <span id="gr-note" role="status" hidden></span>
@@ -107,18 +106,6 @@ export function createShell(){
   </section>
 
  <div id="gr-links" class="bar" hidden></div>
- <dialog id="gr-practice" aria-labelledby="gr-practice-title" aria-describedby="gr-practice-tip">
-   <div class="bar">
-     <strong id="gr-practice-title">答辩练习</strong>
-     <button type="button" id="gr-practice-close" class="link">关闭</button>
-   </div>
-   <p id="gr-practice-tip">检查下方源码，删去不想分享的内容，再复制到 DeepSeek Harness 或 Codex。这里只在本机预览。</p>
-   <textarea id="gr-prompt" aria-label="练习内容，可编辑" spellcheck="false" autocomplete="off"></textarea>
-   <div class="bar">
-     <span class="status" id="gr-copy-state" role="status"></span>
-     <button type="button" id="gr-copy">复制练习内容</button>
-   </div>
- </dialog>
 </main>`;
  for(const i of root.querySelectorAll('[data-glyph]'))i.replaceWith(icon(i.dataset.glyph));
  const $=id=>root.getElementById('gr-'+id);

@@ -17,7 +17,8 @@ test('Harness resolves the explorer from the skill installation, independently o
   assert.equal(skill.name, 'glassbox');
   assert.equal(skill.source, 'runtime');
   assert.match(skill.description, /探索/);
-  assert.match(skill.content, /一分钟复习/);
+  assert.match(skill.content, /代码讲解/);
+  assert.doesNotMatch(skill.content, /模拟答辩|一分钟复习/);
   assert.doesNotMatch(skill.content, /^---|^description:|\{\{GLASSBOX_EXPLORER\}\}/m);
   assert.deepEqual(skill.resourceBase, { kind: 'directory', path: fileURLToPath(plugin) });
   assert.ok(skill.content.includes(JSON.stringify(fileURLToPath(new URL('scripts/explore.mjs', plugin)))));
@@ -47,7 +48,7 @@ test('file actions preserve selected draft text, quote paths, and never submit',
   const path = 'D:\\学校 项目\\成绩统计.cpp';
   for (const [key, label] of [
     ['ask', '现象'], ['features', '入口'], ['plan', '不要运行'], ['history', '探索记录'], ['save', '保存'],
-    ['experiment', '先不要运行'], ['explain', '具体输入'], ['quiz', '模拟答辩'], ['review', '一分钟复习'],
+    ['experiment', '先不要运行'], ['explain', '具体输入'],
   ]) {
     let draft = '我想了解这个功能';
     const inputActions = {

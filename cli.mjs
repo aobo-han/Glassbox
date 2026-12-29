@@ -9,6 +9,8 @@ const command=import.meta.url.includes('/node_modules/')?'glassbox':'node cli.mj
 const usage=[
   '在工程目录打开终端，输入 '+command+' 即可连续阅读。输入编号看源码，直接输入问题，b 返回。',
   command+' explore [目录]                      进入连续探索，默认当前目录',
+  command+' daemon [目录]                       启动本机 V2 画布服务，默认当前目录',
+  command+' mcp [目录]                          启动 V2 MCP 标准输入输出服务',
   command+' features .                          查看当前工程的功能目录',
   command+' features [路径] [功能名或 ID]       指定功能看源码；省略路径则展示内置示例「拾页」',
   command+' explain [路径] [函数名、ID 或 文件:行号]  从 C/C++ 入口或指定位置开始讲解',
@@ -56,6 +58,12 @@ async function main(){
   const [scope,action,query]=positionals;
   const optionId=values.try,expected=values.predict;
   const trial=optionId!==undefined||expected!==undefined;
+  if(scope==='daemon'||scope==='mcp'){
+    if(trial||json||positionals.length>2)throw Error(usage);
+    const root=action??process.cwd();
+    if(scope==='daemon')return (await import('./core/v2/daemon.mjs')).daemonCommand(root);
+    return (await import('./core/v2/mcp-server.mjs')).mcpCommand(root);
+  }
   if(scope==='explore'||interactive){
     if(trial||json||positionals.length>2)throw Error(usage);
     const {exploreCommand}=await import('./core/explore-cli.mjs');

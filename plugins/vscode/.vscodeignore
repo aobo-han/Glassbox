@@ -5,6 +5,8 @@
 !icon.svg
 !out/extension.cjs
 !out/catalog.mjs
+!out/v2-worker.mjs
+!out/network-worker.mjs
 !out/workspace-reporter.mjs
 !out/acorn-LICENSE.txt
 !out/observe-worker.mjs

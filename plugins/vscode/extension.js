@@ -8,6 +8,8 @@ import {digest} from '../../studio/digest.js';
 import {projectWorker} from './project-worker.js';
 import {lesson,coachPrompt} from '../../studio/features/lesson.js';
 import {native} from '../../studio/features/indexer-native.js';
+import {createCanvasController} from './canvas-panel.js';
+import {createFeatureTreeProvider} from './feature-tree.js';
 import panel from './panel.html';
 
 const {window,workspace,commands}=vscode;
@@ -605,7 +607,32 @@ export function activate(context){
     v.webview.html=panel.replaceAll('NONCE',randomBytes(18).toString('hex'));
   }};
   const sub=context.subscriptions;
-  sub.push(window.registerWebviewViewProvider('glassbox.coach',provider,{webviewOptions:{retainContextWhenHidden:true}}));
+  const getRootPath=()=>folder()?.fsPath;
+  let featureTree;
+  const canvasController=createCanvasController(context,getRootPath,()=>{featureTree?.reload()});
+  featureTree=createFeatureTreeProvider(canvasController,getRootPath);
+
+  if(typeof window.registerTreeDataProvider==='function'){
+    sub.push(window.registerTreeDataProvider('glassbox.features',featureTree));
+  }
+  sub.push(
+    commands.registerCommand('glassbox.openCanvas',()=>canvasController.open()),
+    commands.registerCommand('glassbox.openFeatureOnCanvas',item=>{
+      const id=typeof item==='string'?item:item?.feature?.id;
+      canvasController.open(id);
+    }),
+    commands.registerCommand('glassbox.stackFeatureOnCanvas',item=>{
+      const id=typeof item==='string'?item:item?.feature?.id;
+      if(id)canvasController.stackFeature(id);
+    }),
+    commands.registerCommand('glassbox.refreshCanvasTree',()=>{
+      void featureTree.reload();
+      canvasController.refresh();
+    }),
+    featureTree,
+    canvasController,
+    window.registerWebviewViewProvider('glassbox.coach',provider,{webviewOptions:{retainContextWhenHidden:true}})
+  );
   sub.push(commands.registerCommand('glassbox.back',back),
     commands.registerCommand('glassbox.catalog',async()=>{
       const result=browse();
